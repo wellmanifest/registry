@@ -468,6 +468,11 @@ _GENERIC_SCALAR_FIELDS = (
     "operation_uri",
     "root_cause_authority",
     "provenance",
+    "safetyClass",
+    "track",
+    "case_path",
+    "target",
+    "authority",
 )
 _AUTO_COLLECTION_KEYS = (
     "entries",
@@ -544,6 +549,7 @@ def _adapt_generic_entries(
             item.get("id")
             or key_id
             or item.get("sourceId")
+            or item.get("skillId")
             or item.get("operation")
             or item.get("name")
             or item.get("process_ref")

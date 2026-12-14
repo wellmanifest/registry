@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.5
+- Support `skillId` ID fallback in `json-entries@v1` for `wellmanifest.skill-catalog/v1` catalogs and preserve `safetyClass`, `track`, `case_path`, `target`, and `authority` scalar fields.
+
 ## 0.1.4
 - Extend `json-entries@v1` to adapt string items inside list collections (e.g., `public_uris`, `routes`), deriving `scheme` and `/command/` vs `/query/` `read`/`write` effects.
 - Add `group`, `detection`, `default_controller`, `project`, `language`, `operation_uri`, `root_cause_authority`, and `provenance` to preserved generic scalar fields.

@@ -323,6 +323,36 @@ class WellmanifestRegistryTest(unittest.TestCase):
             self.assertEqual(["read"], by_id["github://host/auth/query/status"]["effects"])
             self.assertEqual(["write"], by_id["github://host/repo/command/clone"]["effects"])
 
+    def test_json_entries_skill_id_fallback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "skills.json").write_text(
+                json.dumps(
+                    {
+                        "schema": "wellmanifest.skill-catalog/v1",
+                        "entries": [
+                            {
+                                "skillId": "skill.repository.bootstrap.v1",
+                                "safetyClass": "routine",
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            spec = root / "skills.registry.policy"
+            spec.write_text(
+                'DOCUMENT SKILLS_CAT\nVERSION 1\nMODE STRICT\n'
+                'SOURCE SKILLS\n  KIND = "poa-process"\n  ADAPTER = "json-entries@v1"\n  COLLECTION_KEY = "entries"\n  ROOTS = ["skills.json"]\nEND\n'
+                'PROJECTION SKILLS_OUT\n  SCHEMA = "wellmanifest.poa/registry/v1"\n  OUTPUT = "generated/skills.json"\nEND\n'
+                'RULE R1\nWHEN SOURCE.ID = "SKILLS" AND ENTRY.ID != ""\nDO INCLUDE TARGET = SKILLS_OUT\n',
+                encoding="utf-8",
+            )
+            run_registry_pipeline(spec, root=root, write=True, check=False)
+            run_registry_pipeline(spec, root=root, write=False, check=True)
+            doc = json.loads((root / "generated/skills.json").read_text(encoding="utf-8"))
+            self.assertEqual("skill.repository.bootstrap.v1", doc["entries"][0]["id"])
+
 
 if __name__ == "__main__":
     unittest.main()
