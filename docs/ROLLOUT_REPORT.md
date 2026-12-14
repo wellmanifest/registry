@@ -21,14 +21,14 @@ Standard repository: `wellmanifest/registry` (`main` at `0.2.0`)
   - `uri-pot/uribench`: **13** entries (`suites/continuous-catalog.yaml` via `origin/main`) -> `https://github.com/uri-pot/uribench/pull/3` (`MERGED`, merge commit `f98d6ef`, `PLF-35612` reconciled as `done`).
   - `subactor/validator-agent`: **357** entries (`config/direct-pr-registry.json`, `ticket-929`, `GOV-PASS`) -> `https://github.com/subactor/validator-agent/pull/1013` (`MERGED`, merge commit `cded101`, `PLF-35561` reconciled as `done`).
 - **Local Worktree Cleanup**:
-  - Retired **133** verified-`MERGED` clean owned worktrees (receipt stored in `.subactor/recovery/registry-rollout-20261214/retired-worktrees.json`).
+  - Retired **134** verified-`MERGED` clean owned worktrees (receipt stored in `.subactor/recovery/registry-rollout-20261214/retired-worktrees.json`, including `subactor/validator-agent` `ticket-930`).
   - Preserved **1** local-only worktree on the archived repository `wronai/hypervisor` (`feat/adopt-registry-policy-dsl` at `9fee334`).
 
 ## 3. Central Planfile Queue Reconciliation (`49` Per-Project Tickets)
 
 All tickets in `.subactor/recovery/registry-rollout-20261214/queued-tickets.json` were created with canonical per-project repository bindings (`sync.planfile_target.repository` + `repository:<owner>/<repo>`) and verified via `GET /tickets/<id>`.
 
-### Reconciled as `done` (`16`)
+### Reconciled as `done` (`17`)
 
 | Planfile ID | Repository | Merged PR | Merge Commit |
 | --- | --- | --- | --- |
@@ -47,11 +47,12 @@ All tickets in `.subactor/recovery/registry-rollout-20261214/queued-tickets.json
 | `PLF-35607` | `bioxfoundry/twin-dsl` | `#3` | `513e10d` |
 | `PLF-35609` | `semcod/portalhub` | `#17` | `c282ae2` |
 | `PLF-35612` | `uri-pot/uribench` | `#3` | `f98d6ef` |
+| `PLF-35625` | `subactor/validator-agent` (`registry-policy` CI gate) | `#1014` | `dc8a6289` |
 | `PLF-35627` | `wellmanifest/registry` (`0.2.0` cutover) | `main` | `876c264` |
 
-### Remaining `open` (`33`) by Category
+### Remaining `open` (`32`) by Category
 
-- **Phase 2 platform integration (`2`, `high`)**: `PLF-35622` (`wellmanifest/wellman` — integrate `wellmanifest/registry` into `wellman.registry` and `wellman check`), `PLF-35625` (`subactor/validator-agent` — enforce `wellmanifest-registry check` drift gate in OneDev/Validator CI profiles).
+- **Phase 2 platform integration (`1`, `high`)**: `PLF-35622` (`wellmanifest/wellman` — integrate `wellmanifest/registry` into `wellman.registry` and `wellman check`; currently blocked by `GOV-WORK-START-001` scope reservation on foreign active `ticket-180` + untracked `docs/ANALYSIS/PLF-34937-issue-182-jobs-2026-12-13.md`).
 - **Dirty primary checkout / active sibling worktrees (`12`)**: `PLF-35557` (`heyasa/willman`), `PLF-35558` (`heyasa/willmux`), `PLF-35563` (`subactor/connectors`), `PLF-35578` (`autogrammar/data2dsl`), `PLF-35579` (`maskservice/viewer`), `PLF-35583` (`subactor/llm-code-benchmark`), `PLF-35584` (`subactor/shell`), `PLF-35585` (`subactor/skills-agent`), `PLF-35586` (`subactor/www-sub-actor`), `PLF-35589` (`wellmanifest/lifecycle`), `PLF-35608` (`kvmouse/esp32key`), `PLF-35610` (`semcod/uncrash`).
 - **`GOV-WORK-START-001` / foreign ticket observation (`6`)**: `PLF-35551` (`dockuri/willrust`), `PLF-35555` (`dockuri/paxlet`), `PLF-35569` (`wellmanifest/data-plane`), `PLF-35570` (`wellmanifest/wellman`), `PLF-35576` (`wellmanifest/goal`), `PLF-35598` (`uri-pot/old_uripot`).
 - **Broken or untracked governance index (`5`)**: `PLF-35552` (`dockuri/urirun-llm-runtime`), `PLF-35553` (`dockuri/curi`), `PLF-35554` (`dockuri/dockuri-spec`), `PLF-35564` (`subactor/offer`), `PLF-35565` (`subactor/twin-developer`).

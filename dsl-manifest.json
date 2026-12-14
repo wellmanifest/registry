@@ -67,7 +67,7 @@
     {
       "path": "standard/registry_check.py",
       "role": "parser-contract",
-      "digest": "sha256:ac774fa2b1e9a6d6ed08de8f46a98082b1c5ac3e1d6113bfcad9784cc8450bfb"
+      "digest": "sha256:91b540b85dea72d720ae9750855e2b38981eab58f8d773b65ae6a3e259fff761"
     },
     {
       "path": "js/registry-check.mjs",

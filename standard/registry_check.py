@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -158,17 +159,24 @@ def parse_registry_spec_summary(source: str) -> dict[str, Any]:
     }
 
 
-def find_registry_specs(root: Path) -> list[Path]:
+def _walk_files(root: Path) -> list[Path]:
     found: list[Path] = []
-    for cand in sorted(root.rglob("*")):
-        if not cand.is_file():
-            continue
-        rel_parts = cand.relative_to(root).parts
-        if any(p in EXCLUDED_DIRS or (p.startswith(".") and p != ".governance") for p in rel_parts[:-1]):
-            continue
-        if cand.name.endswith(".registry.policy") or cand.name == "registry.policy":
-            found.append(cand)
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        dirnames[:] = sorted(
+            d for d in dirnames if d not in EXCLUDED_DIRS and (not d.startswith(".") or d == ".governance")
+        )
+        base = Path(dirpath)
+        for name in sorted(filenames):
+            found.append(base / name)
     return found
+
+
+def find_registry_specs(root: Path) -> list[Path]:
+    return [
+        cand
+        for cand in _walk_files(root)
+        if cand.name.endswith(".registry.policy") or cand.name == "registry.policy"
+    ]
 
 
 def check_spec_and_projections(spec_path: Path, root: Path) -> list[dict[str, str]]:
@@ -280,9 +288,11 @@ def check_repository(root: Path, *, require_present: bool = False) -> list[dict[
     findings: list[dict[str, str]] = []
     if not specs:
         # Also validate legacy *.rules.dsl security hygiene when present
-        for rpath in sorted(root.rglob("*.rules.dsl")):
+        for rpath in _walk_files(root):
+            if not rpath.name.endswith(".rules.dsl"):
+                continue
             rel_parts = rpath.relative_to(root).parts
-            if any(p in EXCLUDED_DIRS or p.startswith(".") for p in rel_parts[:-1]):
+            if any(p.startswith(".") for p in rel_parts[:-1]):
                 continue
             try:
                 _scan_dsl_security(rpath.read_text(encoding="utf-8"))
