@@ -500,6 +500,8 @@ _GENERIC_SCALAR_FIELDS = (
     "action_id",
     "connector_id",
     "engine",
+    "ticket",
+    "anomaly_class",
 )
 _AUTO_COLLECTION_KEYS = (
     "entries",
@@ -615,6 +617,7 @@ def _adapt_generic_entries(
             or item.get("sourceId")
             or item.get("skillId")
             or item.get("action_id")
+            or item.get("ticket")
             or item.get("code")
             or item.get("verb")
             or item.get("operation")

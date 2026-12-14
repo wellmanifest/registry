@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.9
+- Add `ticket` to `json-entries@v1` ID fallback chain (right after `action_id`, before `name`) so benchmark/suite catalogs with shared project `name` values and unique `ticket` IDs receive distinct entries; preserve `ticket` and `anomaly_class` scalar fields.
+
 ## 0.1.8
 - Fix dot-directory `ROOTS` and `EXCLUDE` path normalization in `_resolve_source_files` / `_matches_any` (replace `.lstrip("./")` with `_strip_dot_slash`, preserving leading dots on paths such as `.governance/poa-operations.json`).
 

@@ -498,6 +498,29 @@ class WellmanifestRegistryTest(unittest.TestCase):
             self.assertEqual(1, doc["entry_count"])
             self.assertEqual("proc://clikvm/android/tap/v1", doc["entries"][0]["uri"])
 
+    def test_ticket_id_fallback_for_duplicate_project_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "suite.yaml").write_text(
+                "name: suite\nprojects:\n"
+                "  - name: koru\n    ticket: PLF-25999\n    anomaly_class: complexity_hotspot\n"
+                "  - name: koru\n    ticket: PLF-26000\n    anomaly_class: lint_regression\n",
+                encoding="utf-8",
+            )
+            spec = root / "suite.registry.policy"
+            spec.write_text(
+                'DOCUMENT SUITE\nVERSION 1\nMODE STRICT\n'
+                'SOURCE PROJS\n  KIND = "poa-process"\n  ADAPTER = "json-entries@v1"\n  COLLECTION_KEY = "projects"\n  ROOTS = ["suite.yaml"]\nEND\n'
+                'PROJECTION OUT\n  SCHEMA = "wellmanifest.poa/registry/v1"\n  OUTPUT = "generated/suite.json"\nEND\n'
+                'RULE R1\nWHEN SOURCE.ID = "PROJS" AND ENTRY.ID != ""\nDO INCLUDE TARGET = OUT\n',
+                encoding="utf-8",
+            )
+            run_registry_pipeline(spec, root=root, write=True, check=False)
+            run_registry_pipeline(spec, root=root, write=False, check=True)
+            doc = json.loads((root / "generated/suite.json").read_text(encoding="utf-8"))
+            self.assertEqual(2, doc["entry_count"])
+            self.assertEqual({"PLF-25999", "PLF-26000"}, {e["id"] for e in doc["entries"]})
+
 
 if __name__ == "__main__":
     unittest.main()
