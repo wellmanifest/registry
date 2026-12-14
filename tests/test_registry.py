@@ -475,6 +475,29 @@ class WellmanifestRegistryTest(unittest.TestCase):
             self.assertEqual("service://personauth/heyasa/prod/docs", s_doc["entries"][0]["uri"])
             self.assertEqual("http", s_doc["entries"][0]["kind"])
 
+    def test_dot_directory_source_roots_preserved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gov = root / ".governance"
+            gov.mkdir(parents=True)
+            (gov / "poa-operations.json").write_text(
+                json.dumps([{"uri": "proc://clikvm/android/tap/v1", "summary": "Tap coordinate"}]),
+                encoding="utf-8",
+            )
+            spec = root / "poa.registry.policy"
+            spec.write_text(
+                'DOCUMENT DOTDIR\nVERSION 1\nMODE STRICT\n'
+                'SOURCE OPS\n  KIND = "poa-process"\n  ADAPTER = "json-entries@v1"\n  ROOTS = [".governance/poa-operations.json"]\nEND\n'
+                'PROJECTION OUT\n  SCHEMA = "wellmanifest.poa/registry/v1"\n  OUTPUT = "generated/poa.json"\nEND\n'
+                'RULE R1\nWHEN SOURCE.ID = "OPS" AND ENTRY.URI != ""\nDO INCLUDE TARGET = OUT\n',
+                encoding="utf-8",
+            )
+            run_registry_pipeline(spec, root=root, write=True, check=False)
+            run_registry_pipeline(spec, root=root, write=False, check=True)
+            doc = json.loads((root / "generated/poa.json").read_text(encoding="utf-8"))
+            self.assertEqual(1, doc["entry_count"])
+            self.assertEqual("proc://clikvm/android/tap/v1", doc["entries"][0]["uri"])
+
 
 if __name__ == "__main__":
     unittest.main()

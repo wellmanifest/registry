@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.8
+- Fix dot-directory `ROOTS` and `EXCLUDE` path normalization in `_resolve_source_files` / `_matches_any` (replace `.lstrip("./")` with `_strip_dot_slash`, preserving leading dots on paths such as `.governance/poa-operations.json`).
+
 ## 0.1.7
 - Normalize `"query"` -> `"read"` and `"command"` -> `"write"` in `_norm_effects`.
 - Add `action_id` (before `name`) and `reference` (after `process_ref`) to the `json-entries@v1` ID fallback chain, resolve `reference` in `explicit_uri`, and preserve `action_id`, `connector_id`, and `engine` scalar fields.

@@ -32,9 +32,15 @@ def _is_symlink_path(path: Path, root: Path) -> bool:
     return False
 
 
+def _strip_dot_slash(value: str) -> str:
+    while value.startswith("./"):
+        value = value[2:]
+    return value.lstrip("/")
+
+
 def _matches_any(rel_posix: str, patterns: list[str]) -> bool:
     for pat in patterns:
-        norm = pat.lstrip("./")
+        norm = _strip_dot_slash(pat)
         if fnmatch(rel_posix, norm) or fnmatch("/" + rel_posix, "*/" + norm):
             return True
     return False
@@ -52,7 +58,7 @@ def _resolve_source_files(root: Path, fields: dict[str, Any]) -> list[tuple[Path
     seen: set[Path] = set()
     found: list[tuple[Path, str, bool]] = []
     for raw_pat in roots:
-        pat = str(raw_pat).lstrip("./")
+        pat = _strip_dot_slash(str(raw_pat))
         candidates: list[Path]
         if any(ch in pat for ch in "*?["):
             candidates = sorted(root.glob(pat))
