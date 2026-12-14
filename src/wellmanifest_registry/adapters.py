@@ -373,6 +373,8 @@ def _derive_effects(item: dict[str, Any]) -> list[str]:
         return _norm_effects(raw_effects)
     if isinstance(item.get("mutating"), bool):
         return ["write"] if item["mutating"] else ["read"]
+    if isinstance(item.get("side_effects"), bool):
+        return ["write"] if item["side_effects"] else ["read"]
     return ["read"]
 
 
@@ -473,6 +475,13 @@ _GENERIC_SCALAR_FIELDS = (
     "case_path",
     "target",
     "authority",
+    "severity",
+    "rule",
+    "message",
+    "remediation",
+    "risk",
+    "scope",
+    "slug",
 )
 _AUTO_COLLECTION_KEYS = (
     "entries",
@@ -490,55 +499,92 @@ _AUTO_COLLECTION_KEYS = (
 )
 
 
+def _adapt_string_list_item(text: str, source_kind: str) -> dict[str, Any]:
+    uri = text if "://" in text else f"{source_kind}://{text}"
+    scheme = uri.split("://", 1)[0] if "://" in uri else source_kind
+    effects = ["write"] if "/command/" in uri else ["read"]
+    return {"id": text, "uri": uri, "scheme": scheme, "effects": effects}
+
+
+def _extract_pairs(
+    selected: Any, source_kind: str, parent_key: str | None = None
+) -> list[tuple[str | None, dict[str, Any]]]:
+    pairs: list[tuple[str | None, dict[str, Any]]] = []
+    if isinstance(selected, dict):
+        for k, v in sorted(selected.items()):
+            if isinstance(v, dict):
+                item = dict(v)
+                if parent_key:
+                    item.setdefault("scheme", parent_key)
+                    item.setdefault("uri", f"{parent_key}://{k}")
+                    pairs.append((f"{parent_key}.{k}", item))
+                else:
+                    pairs.append((str(k), item))
+            elif isinstance(v, str) and v.strip():
+                item = _adapt_string_list_item(v.strip(), parent_key or source_kind)
+                if parent_key:
+                    item["category"] = parent_key
+                pairs.append((f"{parent_key}.{k}" if parent_key else str(k), item))
+    elif isinstance(selected, list):
+        for item in selected:
+            if isinstance(item, dict):
+                entry = dict(item)
+                if parent_key:
+                    entry.setdefault("category", parent_key)
+                pairs.append((None, entry))
+            elif isinstance(item, str) and item.strip():
+                entry = _adapt_string_list_item(item.strip(), parent_key or source_kind)
+                if parent_key:
+                    entry["category"] = parent_key
+                pairs.append((None, entry))
+    return pairs
+
+
+def _collect_wildcard_pairs(
+    node: Any, parts: list[str], source_kind: str, parent_key: str | None = None
+) -> list[tuple[str | None, dict[str, Any]]]:
+    if not parts:
+        return _extract_pairs(node, source_kind, parent_key=parent_key)
+    head, tail = parts[0], parts[1:]
+    if head == "*":
+        if not isinstance(node, dict):
+            return []
+        out: list[tuple[str | None, dict[str, Any]]] = []
+        for k, v in sorted(node.items()):
+            out.extend(_collect_wildcard_pairs(v, tail, source_kind, parent_key=str(k)))
+        return out
+    if not isinstance(node, dict) or node.get(head) is None:
+        return []
+    return _collect_wildcard_pairs(node[head], tail, source_kind, parent_key=parent_key)
+
+
 def _adapt_generic_entries(
     source: dict[str, Any], rel: str, raw: bytes, doc: Any, fields: dict[str, Any]
 ) -> list[dict[str, Any]]:
     collection_key = fields.get("COLLECTION_KEY")
-    selected: Any = None
+    pairs: list[tuple[str | None, dict[str, Any]]] = []
     if isinstance(doc, list):
-        selected = doc
+        pairs = _extract_pairs(doc, source["kind"])
     elif isinstance(doc, dict):
         if isinstance(collection_key, str) and collection_key:
             if collection_key == ".":
-                selected = doc
+                pairs = _extract_pairs(doc, source["kind"])
+            elif "*" in collection_key.split("."):
+                pairs = _collect_wildcard_pairs(doc, collection_key.split("."), source["kind"])
             else:
                 cur: Any = doc
                 for part in collection_key.split("."):
                     cur = cur.get(part) if isinstance(cur, dict) else None
-                selected = cur
+                pairs = _extract_pairs(cur, source["kind"])
         else:
+            selected: Any = None
             for key in _AUTO_COLLECTION_KEYS:
                 if doc.get(key) is not None:
                     selected = doc[key]
                     break
             if selected is None:
                 selected = [doc]
-    else:
-        return []
-
-    pairs: list[tuple[str | None, dict[str, Any]]] = []
-    if isinstance(selected, dict):
-        pairs = [(str(k), v) for k, v in sorted(selected.items()) if isinstance(v, dict)]
-    elif isinstance(selected, list):
-        for item in selected:
-            if isinstance(item, dict):
-                pairs.append((None, item))
-            elif isinstance(item, str) and item.strip():
-                text = item.strip()
-                uri = text if "://" in text else f"{source['kind']}://{text}"
-                scheme = uri.split("://", 1)[0] if "://" in uri else source["kind"]
-                effects = ["write"] if "/command/" in uri else ["read"]
-                pairs.append(
-                    (
-                        None,
-                        {
-                            "id": text,
-                            "uri": uri,
-                            "scheme": scheme,
-                            "effects": effects,
-                        },
-                    )
-                )
+            pairs = _extract_pairs(selected, source["kind"])
     else:
         return []
 
@@ -550,6 +596,8 @@ def _adapt_generic_entries(
             or key_id
             or item.get("sourceId")
             or item.get("skillId")
+            or item.get("code")
+            or item.get("verb")
             or item.get("operation")
             or item.get("name")
             or item.get("process_ref")
@@ -557,7 +605,7 @@ def _adapt_generic_entries(
             or rel
         )
         version_val = item.get("version")
-        explicit_uri = item.get("uri") or item.get("process_ref")
+        explicit_uri = item.get("uri") or item.get("urn") or item.get("process_ref")
         if explicit_uri:
             uri = str(explicit_uri)
         elif key_id is not None:

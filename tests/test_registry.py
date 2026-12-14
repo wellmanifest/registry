@@ -353,6 +353,62 @@ class WellmanifestRegistryTest(unittest.TestCase):
             doc = json.loads((root / "generated/skills.json").read_text(encoding="utf-8"))
             self.assertEqual("skill.repository.bootstrap.v1", doc["entries"][0]["id"])
 
+    def test_wildcard_collection_key_code_verb_urn_and_side_effects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "ops.yaml").write_text(
+                "schemes:\n"
+                "  browser:\n"
+                "    operations:\n"
+                "      open:\n"
+                "        side_effects: true\n"
+                "      extract_dom:\n"
+                "        side_effects: false\n",
+                encoding="utf-8",
+            )
+            (root / "errs.json").write_text(
+                json.dumps({"errors": [{"code": "MOD-JSON-001", "severity": "error"}]}),
+                encoding="utf-8",
+            )
+            (root / "verbs.json").write_text(
+                json.dumps({"verbs": [{"verb": "act", "risk": "medium", "scope": "windows"}]}),
+                encoding="utf-8",
+            )
+            (root / "scenarios.json").write_text(
+                json.dumps({"scenarios": [{"id": "01-zamowienia", "urn": "urn:paxlet:heyasa:zamowienia"}]}),
+                encoding="utf-8",
+            )
+            spec = root / "wild.registry.policy"
+            spec.write_text(
+                'DOCUMENT WILD\nVERSION 1\nMODE STRICT\n'
+                'SOURCE OPS\n  KIND = "poa-process"\n  ADAPTER = "json-entries@v1"\n  COLLECTION_KEY = "schemes.*.operations"\n  ROOTS = ["ops.yaml"]\nEND\n'
+                'SOURCE ERRS\n  KIND = "poa-process"\n  ADAPTER = "json-entries@v1"\n  COLLECTION_KEY = "errors"\n  ROOTS = ["errs.json"]\nEND\n'
+                'SOURCE VERBS\n  KIND = "poa-process"\n  ADAPTER = "json-entries@v1"\n  COLLECTION_KEY = "verbs"\n  ROOTS = ["verbs.json"]\nEND\n'
+                'SOURCE SCENARIOS\n  KIND = "poa-process"\n  ADAPTER = "json-entries@v1"\n  COLLECTION_KEY = "scenarios"\n  ROOTS = ["scenarios.json"]\nEND\n'
+                'PROJECTION OUT_O\n  SCHEMA = "wellmanifest.poa/registry/v1"\n  OUTPUT = "generated/o.json"\nEND\n'
+                'PROJECTION OUT_E\n  SCHEMA = "wellmanifest.poa/registry/v1"\n  OUTPUT = "generated/e.json"\nEND\n'
+                'PROJECTION OUT_V\n  SCHEMA = "wellmanifest.poa/registry/v1"\n  OUTPUT = "generated/v.json"\nEND\n'
+                'PROJECTION OUT_S\n  SCHEMA = "wellmanifest.poa/registry/v1"\n  OUTPUT = "generated/s.json"\nEND\n'
+                'RULE RO\nWHEN SOURCE.ID = "OPS"\nDO INCLUDE TARGET = OUT_O\n'
+                'RULE RE\nWHEN SOURCE.ID = "ERRS"\nDO INCLUDE TARGET = OUT_E\n'
+                'RULE RV\nWHEN SOURCE.ID = "VERBS"\nDO INCLUDE TARGET = OUT_V\n'
+                'RULE RS\nWHEN SOURCE.ID = "SCENARIOS"\nDO INCLUDE TARGET = OUT_S\n',
+                encoding="utf-8",
+            )
+            run_registry_pipeline(spec, root=root, write=True, check=False)
+            run_registry_pipeline(spec, root=root, write=False, check=True)
+            o_doc = json.loads((root / "generated/o.json").read_text(encoding="utf-8"))
+            by_id = {e["id"]: e for e in o_doc["entries"]}
+            self.assertEqual("browser://open", by_id["browser.open"]["uri"])
+            self.assertEqual(["write"], by_id["browser.open"]["effects"])
+            self.assertEqual(["read"], by_id["browser.extract_dom"]["effects"])
+            e_doc = json.loads((root / "generated/e.json").read_text(encoding="utf-8"))
+            v_doc = json.loads((root / "generated/v.json").read_text(encoding="utf-8"))
+            s_doc = json.loads((root / "generated/s.json").read_text(encoding="utf-8"))
+            self.assertEqual("MOD-JSON-001", e_doc["entries"][0]["id"])
+            self.assertEqual("act", v_doc["entries"][0]["id"])
+            self.assertEqual("urn:paxlet:heyasa:zamowienia", s_doc["entries"][0]["uri"])
+
 
 if __name__ == "__main__":
     unittest.main()

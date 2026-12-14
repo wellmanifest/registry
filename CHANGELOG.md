@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6
+- Support wildcard segments (`*`) in `COLLECTION_KEY` (e.g., `schemes.*.operations`) in `json-entries@v1`, deriving `<scheme>.<key>` IDs and `<scheme>://<key>` URIs.
+- Support boolean `side_effects` -> `["write"]`/`["read"]` derivation, `code`/`verb` ID fallbacks, `urn` URI fallback, and `severity`/`rule`/`message`/`remediation`/`risk`/`scope`/`slug` scalar fields.
+
 ## 0.1.5
 - Support `skillId` ID fallback in `json-entries@v1` for `wellmanifest.skill-catalog/v1` catalogs and preserve `safetyClass`, `track`, `case_path`, `target`, and `authority` scalar fields.
 
