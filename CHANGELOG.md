@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.2
+- Extend `json-entries@v1` entry ID & URI fallback derivation (`sourceId`, `operation`, `name`) and preserve `type`, `agent`, `adapter`, `role`, `module`, `protocol`, and `baseUrl` scalar fields.
+
 ## 0.1.1
 - Extend `json-entries@v1` adapter with `COLLECTION_KEY` (and expanded collection auto-discovery for dict/list catalogs such as `protocols`, `providers`, `offers`, `stages`, `nodes`, `processes`) plus versioned entry URIs and scalar metadata preservation.
 - Extend `poa-descriptor@v1` and `json-entries@v1` to derive `write`/`read` effects from boolean `mutating` flags when explicit `effect`/`effects` are omitted, falling back to `summary` for descriptions and preserving `method`/`path`/`skill`.

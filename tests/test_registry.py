@@ -216,6 +216,44 @@ class WellmanifestRegistryTest(unittest.TestCase):
             cur_doc = json.loads((root / "generated/offers-current.json").read_text(encoding="utf-8"))
             self.assertEqual("artifact://cloud/v2", cur_doc["entries"][0]["uri"])
 
+    def test_generic_entries_sourceid_operation_and_name_fallbacks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "sources.json").write_text(
+                json.dumps({"sources": [{"sourceId": "crm", "adapter": "postgresql", "role": "projection"}]}),
+                encoding="utf-8",
+            )
+            (root / "ops.json").write_text(
+                json.dumps({"operations": [{"operation": "source.git.clone", "status": "implemented"}]}),
+                encoding="utf-8",
+            )
+            (root / "components.json").write_text(
+                json.dumps({"components": [{"name": "Ollama", "type": "llm", "version": "latest"}]}),
+                encoding="utf-8",
+            )
+            spec = root / "fallbacks.registry.policy"
+            spec.write_text(
+                'DOCUMENT FALLBACKS\nVERSION 1\nMODE STRICT\n'
+                'SOURCE SRCS\n  KIND = "connector"\n  ADAPTER = "json-entries@v1"\n  COLLECTION_KEY = "sources"\n  ROOTS = ["sources.json"]\nEND\n'
+                'SOURCE OPS\n  KIND = "poa-process"\n  ADAPTER = "json-entries@v1"\n  COLLECTION_KEY = "operations"\n  ROOTS = ["ops.json"]\nEND\n'
+                'SOURCE COMPS\n  KIND = "soa-service"\n  ADAPTER = "json-entries@v1"\n  COLLECTION_KEY = "components"\n  ROOTS = ["components.json"]\nEND\n'
+                'PROJECTION OUT_S\n  SCHEMA = "wellmanifest.registry/connectors/v1"\n  OUTPUT = "generated/s.json"\nEND\n'
+                'PROJECTION OUT_O\n  SCHEMA = "wellmanifest.poa/registry/v1"\n  OUTPUT = "generated/o.json"\nEND\n'
+                'PROJECTION OUT_C\n  SCHEMA = "wellmanifest.scope/service-catalog/v1"\n  OUTPUT = "generated/c.json"\nEND\n'
+                'RULE RS\nWHEN SOURCE.ID = "SRCS"\nDO INCLUDE TARGET = OUT_S\n'
+                'RULE RO\nWHEN SOURCE.ID = "OPS"\nDO INCLUDE TARGET = OUT_O\n'
+                'RULE RC\nWHEN SOURCE.ID = "COMPS"\nDO INCLUDE TARGET = OUT_C\n',
+                encoding="utf-8",
+            )
+            run_registry_pipeline(spec, root=root, write=True, check=False)
+            run_registry_pipeline(spec, root=root, write=False, check=True)
+            s_doc = json.loads((root / "generated/s.json").read_text(encoding="utf-8"))
+            o_doc = json.loads((root / "generated/o.json").read_text(encoding="utf-8"))
+            c_doc = json.loads((root / "generated/c.json").read_text(encoding="utf-8"))
+            self.assertEqual(("crm", "connector://crm"), (s_doc["entries"][0]["id"], s_doc["entries"][0]["uri"]))
+            self.assertEqual(("source.git.clone", "poa-process://source.git.clone"), (o_doc["entries"][0]["id"], o_doc["entries"][0]["uri"]))
+            self.assertEqual(("Ollama", "soa-service://Ollama/vlatest"), (c_doc["entries"][0]["id"], c_doc["entries"][0]["uri"]))
+
 
 if __name__ == "__main__":
     unittest.main()

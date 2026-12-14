@@ -438,6 +438,13 @@ _GENERIC_SCALAR_FIELDS = (
     "owner",
     "entrypoint",
     "hostname",
+    "type",
+    "agent",
+    "adapter",
+    "role",
+    "module",
+    "protocol",
+    "baseUrl",
 )
 _AUTO_COLLECTION_KEYS = (
     "entries",
@@ -486,14 +493,24 @@ def _adapt_generic_entries(
     entries: list[dict[str, Any]] = []
     for key_id, item in pairs:
         cand = _base_candidate(source, rel, raw, item)
-        entry_id = str(item.get("id") or key_id or item.get("uri") or rel)
+        entry_id = str(
+            item.get("id")
+            or key_id
+            or item.get("sourceId")
+            or item.get("operation")
+            or item.get("name")
+            or item.get("uri")
+            or rel
+        )
         version_val = item.get("version")
         if "uri" in item and item["uri"]:
             uri = str(item["uri"])
         elif key_id is not None:
             uri = str(item.get("endpoint") or f"{source['kind']}://{key_id}")
-        elif item.get("id") and version_val is not None:
-            uri = f"{source['kind']}://{item['id']}/v{version_val}"
+        elif entry_id != rel and version_val is not None:
+            uri = f"{source['kind']}://{entry_id}/v{version_val}"
+        elif entry_id != rel:
+            uri = str(item.get("endpoint") or f"{source['kind']}://{entry_id}")
         else:
             uri = str(item.get("endpoint") or f"artifact://{rel}")
         cand.update(

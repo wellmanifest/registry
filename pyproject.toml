@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wellmanifest-registry"
-version = "0.1.1"
+version = "0.1.2"
 description = "Normative Wellmanifest domain pack and zero-dependency compiler for declarative Policy DSL v1.1 registries (URI functions, connectors, SOA services, POA processes)"
 readme = "README.md"
 requires-python = ">=3.11"
