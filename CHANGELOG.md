@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.7
+- Normalize `"query"` -> `"read"` and `"command"` -> `"write"` in `_norm_effects`.
+- Add `action_id` (before `name`) and `reference` (after `process_ref`) to the `json-entries@v1` ID fallback chain, resolve `reference` in `explicit_uri`, and preserve `action_id`, `connector_id`, and `engine` scalar fields.
+
 ## 0.1.6
 - Support wildcard segments (`*`) in `COLLECTION_KEY` (e.g., `schemes.*.operations`) in `json-entries@v1`, deriving `<scheme>.<key>` IDs and `<scheme>://<key>` URIs.
 - Support boolean `side_effects` -> `["write"]`/`["read"]` derivation, `code`/`verb` ID fallbacks, `urn` URI fallback, and `severity`/`rule`/`message`/`remediation`/`risk`/`scope`/`slug` scalar fields.

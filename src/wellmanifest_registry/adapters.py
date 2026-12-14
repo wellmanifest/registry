@@ -208,7 +208,16 @@ def _parse_simple_yaml(text: str) -> Any:
 
 
 def _norm_effects(raw: Any) -> list[str]:
-    mapping = {"pure": "pure", "read": "read", "write": "write", "idempotent": "write", "mutating": "write", "unknown": "unknown"}
+    mapping = {
+        "pure": "pure",
+        "read": "read",
+        "query": "read",
+        "write": "write",
+        "command": "write",
+        "idempotent": "write",
+        "mutating": "write",
+        "unknown": "unknown",
+    }
     if isinstance(raw, str):
         items = [raw]
     elif isinstance(raw, list):
@@ -482,6 +491,9 @@ _GENERIC_SCALAR_FIELDS = (
     "risk",
     "scope",
     "slug",
+    "action_id",
+    "connector_id",
+    "engine",
 )
 _AUTO_COLLECTION_KEYS = (
     "entries",
@@ -596,16 +608,18 @@ def _adapt_generic_entries(
             or key_id
             or item.get("sourceId")
             or item.get("skillId")
+            or item.get("action_id")
             or item.get("code")
             or item.get("verb")
             or item.get("operation")
             or item.get("name")
             or item.get("process_ref")
+            or item.get("reference")
             or item.get("uri")
             or rel
         )
         version_val = item.get("version")
-        explicit_uri = item.get("uri") or item.get("urn") or item.get("process_ref")
+        explicit_uri = item.get("uri") or item.get("urn") or item.get("reference") or item.get("process_ref")
         if explicit_uri:
             uri = str(explicit_uri)
         elif key_id is not None:

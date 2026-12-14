@@ -409,6 +409,72 @@ class WellmanifestRegistryTest(unittest.TestCase):
             self.assertEqual("act", v_doc["entries"][0]["id"])
             self.assertEqual("urn:paxlet:heyasa:zamowienia", s_doc["entries"][0]["uri"])
 
+    def test_action_id_reference_and_query_command_effects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "intent.json").write_text(
+                json.dumps(
+                    {
+                        "default_connector_catalog": [
+                            {
+                                "uri": "task://host/tickets/query/list",
+                                "action_id": "planfile.task.list",
+                                "connector_id": "planfile",
+                                "engine": "dockuri",
+                                "name": "Planfile",
+                                "effect": "query",
+                            },
+                            {
+                                "uri": "task://host/ticket/command/create",
+                                "action_id": "planfile.task.create",
+                                "connector_id": "planfile",
+                                "engine": "dockuri",
+                                "name": "Planfile",
+                                "effect": "command",
+                            },
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (root / "services.json").write_text(
+                json.dumps(
+                    {
+                        "services": [
+                            {
+                                "reference": "service://personauth/heyasa/prod/docs",
+                                "kind": "http",
+                                "endpoint": "https://docs.personauth.com/",
+                                "description": "personauth documentation site",
+                            }
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            spec = root / "v017.registry.policy"
+            spec.write_text(
+                'DOCUMENT V017\nVERSION 1\nMODE STRICT\n'
+                'SOURCE INTENT\n  KIND = "connector"\n  ADAPTER = "json-entries@v1"\n  COLLECTION_KEY = "default_connector_catalog"\n  ROOTS = ["intent.json"]\nEND\n'
+                'SOURCE SERVICES\n  KIND = "soa-service"\n  ADAPTER = "json-entries@v1"\n  COLLECTION_KEY = "services"\n  ROOTS = ["services.json"]\nEND\n'
+                'PROJECTION OUT_I\n  SCHEMA = "wellmanifest.registry/connectors/v1"\n  OUTPUT = "generated/intent.json"\nEND\n'
+                'PROJECTION OUT_S\n  SCHEMA = "wellmanifest.scope/service-catalog/v1"\n  OUTPUT = "generated/services.json"\nEND\n'
+                'RULE RI\nWHEN SOURCE.ID = "INTENT" AND ENTRY.CONNECTOR_ID = "planfile" AND ENTRY.ENGINE = "dockuri"\nDO INCLUDE TARGET = OUT_I\n'
+                'RULE RS\nWHEN SOURCE.ID = "SERVICES"\nDO INCLUDE TARGET = OUT_S\n',
+                encoding="utf-8",
+            )
+            run_registry_pipeline(spec, root=root, write=True, check=False)
+            run_registry_pipeline(spec, root=root, write=False, check=True)
+            i_doc = json.loads((root / "generated/intent.json").read_text(encoding="utf-8"))
+            by_id = {e["id"]: e for e in i_doc["entries"]}
+            self.assertEqual({"planfile.task.list", "planfile.task.create"}, set(by_id))
+            self.assertEqual(["read"], by_id["planfile.task.list"]["effects"])
+            self.assertEqual(["write"], by_id["planfile.task.create"]["effects"])
+            s_doc = json.loads((root / "generated/services.json").read_text(encoding="utf-8"))
+            self.assertEqual("service://personauth/heyasa/prod/docs", s_doc["entries"][0]["id"])
+            self.assertEqual("service://personauth/heyasa/prod/docs", s_doc["entries"][0]["uri"])
+            self.assertEqual("http", s_doc["entries"][0]["kind"])
+
 
 if __name__ == "__main__":
     unittest.main()
