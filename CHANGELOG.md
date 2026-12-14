@@ -1,4 +1,8 @@
 # Changelog
 
+## 0.1.1
+- Extend `json-entries@v1` adapter with `COLLECTION_KEY` (and expanded collection auto-discovery for dict/list catalogs such as `protocols`, `providers`, `offers`, `stages`, `nodes`, `processes`) plus versioned entry URIs and scalar metadata preservation.
+- Extend `poa-descriptor@v1` and `json-entries@v1` to derive `write`/`read` effects from boolean `mutating` flags when explicit `effect`/`effects` are omitted, falling back to `summary` for descriptions and preserving `method`/`path`/`skill`.
+
 ## 0.1.0
 - Initial `wellmanifest/registry` normative standard, closed JSON Schemas, Policy DSL v1.1 compiler, domain adapters (URI functions, connectors, SOA services, POA processes), deterministic `repo-json@1` + TOON + GBNF emitter, standalone S1 checker (`standard/registry_check.py`), and Node ESM verifier (`js/registry-check.mjs`).

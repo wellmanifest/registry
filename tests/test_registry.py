@@ -161,6 +161,61 @@ class WellmanifestRegistryTest(unittest.TestCase):
         parsed = json.loads(res.stdout)
         self.assertEqual("REGISTRY-JS-PASS", parsed["status"])
 
+    def test_collection_key_dict_and_versioned_list_and_mutating_bool(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # 1. Dict-keyed providers + versioned offers list + mutating bool POA catalog
+            (root / "providers.yaml").write_text(
+                "version: 1\nproviders:\n  google:\n    description: Google Cloud\n  anthropic:\n    description: Claude\n",
+                encoding="utf-8",
+            )
+            (root / "offers.json").write_text(
+                json.dumps(
+                    {
+                        "offers": [
+                            {"id": "cloud", "version": 2, "status": "current", "title": "v2"},
+                            {"id": "cloud", "version": 1, "status": "archived", "title": "v1"},
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (root / "api.json").write_text(
+                json.dumps(
+                    {
+                        "operations": [
+                            {"id": "health", "uri": "proc://api/health", "mutating": False, "summary": "Health check"},
+                            {"id": "create", "uri": "proc://api/create", "mutating": True, "summary": "Create item"},
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            spec = root / "multi.registry.policy"
+            spec.write_text(
+                'DOCUMENT MULTI\nVERSION 1\nMODE STRICT\n'
+                'SOURCE PROV\n  KIND = "connector"\n  ADAPTER = "json-entries@v1"\n  COLLECTION_KEY = "providers"\n  ROOTS = ["providers.yaml"]\nEND\n'
+                'SOURCE OFFERS\n  KIND = "artifact"\n  ADAPTER = "json-entries@v1"\n  COLLECTION_KEY = "offers"\n  ROOTS = ["offers.json"]\nEND\n'
+                'SOURCE API\n  KIND = "poa-process"\n  ADAPTER = "poa-descriptor@v1"\n  ROOTS = ["api.json"]\nEND\n'
+                'PROJECTION PROV_OUT\n  SCHEMA = "wellmanifest.registry/connectors/v1"\n  OUTPUT = "generated/providers.json"\nEND\n'
+                'PROJECTION OFF_CUR\n  SCHEMA = "subactor.offer/registry/v1"\n  OUTPUT = "generated/offers-current.json"\nEND\n'
+                'PROJECTION OFF_ARC\n  SCHEMA = "subactor.offer/registry/v1"\n  OUTPUT = "generated/offers-archived.json"\nEND\n'
+                'PROJECTION API_RO\n  SCHEMA = "wellmanifest.poa/registry/v1"\n  OUTPUT = "generated/api-ro.json"\nEND\n'
+                'PROJECTION API_RW\n  SCHEMA = "wellmanifest.poa/gated-registry/v1"\n  OUTPUT = "generated/api-rw.json"\nEND\n'
+                'RULE R1\nWHEN SOURCE.ID = "PROV"\nDO INCLUDE TARGET = PROV_OUT\n'
+                'RULE R2\nWHEN SOURCE.ID = "OFFERS" AND ENTRY.STATUS = "current"\nDO INCLUDE TARGET = OFF_CUR\n'
+                'RULE R3\nWHEN SOURCE.ID = "OFFERS" AND ENTRY.STATUS = "archived"\nDO INCLUDE TARGET = OFF_ARC\n'
+                'RULE R4\nWHEN SOURCE.ID = "API" AND ENTRY.EFFECTS SUBSET ["pure", "read"]\nDO INCLUDE TARGET = API_RO\n'
+                'RULE R5\nWHEN SOURCE.ID = "API" AND "write" IN ENTRY.EFFECTS\nFORBID INCLUDE TARGET = API_RO\nDO INCLUDE TARGET = API_RW\n',
+                encoding="utf-8",
+            )
+            report = run_registry_pipeline(spec, root=root, write=True, check=False)
+            run_registry_pipeline(spec, root=root, write=False, check=True)
+            counts = {p["projection_id"]: p["entry_count"] for p in report["projections"]}
+            self.assertEqual({"PROV_OUT": 2, "OFF_CUR": 1, "OFF_ARC": 1, "API_RO": 1, "API_RW": 1}, counts)
+            cur_doc = json.loads((root / "generated/offers-current.json").read_text(encoding="utf-8"))
+            self.assertEqual("artifact://cloud/v2", cur_doc["entries"][0]["uri"])
+
 
 if __name__ == "__main__":
     unittest.main()

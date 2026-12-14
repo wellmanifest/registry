@@ -367,6 +367,15 @@ def _adapt_soa_catalog(source: dict[str, Any], rel: str, raw: bytes, doc: Any) -
     return entries
 
 
+def _derive_effects(item: dict[str, Any]) -> list[str]:
+    raw_effects = item.get("effects") or item.get("effect")
+    if raw_effects:
+        return _norm_effects(raw_effects)
+    if isinstance(item.get("mutating"), bool):
+        return ["write"] if item["mutating"] else ["read"]
+    return ["read"]
+
+
 def _adapt_poa_catalog(source: dict[str, Any], rel: str, raw: bytes, doc: Any) -> list[dict[str, Any]]:
     if not isinstance(doc, dict):
         return []
@@ -378,44 +387,129 @@ def _adapt_poa_catalog(source: dict[str, Any], rel: str, raw: bytes, doc: Any) -
         cand = _base_candidate(source, rel, raw, op)
         uri = str(op.get("uri") or "")
         reqs = op.get("requirements") if isinstance(op.get("requirements"), dict) else {}
+        raw_effects = op.get("effects") or op.get("effect")
+        if raw_effects:
+            effects = _norm_effects(raw_effects)
+        elif isinstance(op.get("mutating"), bool):
+            effects = ["write"] if op["mutating"] else ["read"]
+        else:
+            effects = _norm_effects(None)
         cand.update(
             {
                 "id": str(op.get("id") or f"poa:{uri}"),
                 "uri": uri,
                 "system": str(op.get("system") or doc.get("system") or "unknown"),
                 "kind": str(op.get("kind") or "query"),
-                "desc": str(op.get("desc") or op.get("description") or ""),
-                "effects": _norm_effects(op.get("effects") or op.get("effect")),
+                "desc": str(op.get("desc") or op.get("description") or op.get("summary") or ""),
+                "effects": effects,
                 "sensitivity": str(op.get("sensitivity") or "internal"),
                 "approval": str(op.get("approval") or reqs.get("approval") or "none"),
                 "permission": str(op.get("permission") or reqs.get("permission") or ""),
                 "triggers": [str(t) for t in op.get("triggers", [])],
             }
         )
+        for k in ("method", "path", "skill"):
+            if k in op and isinstance(op[k], str):
+                cand[k] = op[k]
         entries.append(cand)
     return entries
 
 
-def _adapt_generic_entries(source: dict[str, Any], rel: str, raw: bytes, doc: Any) -> list[dict[str, Any]]:
+_GENERIC_SCALAR_FIELDS = (
+    "name",
+    "desc",
+    "description",
+    "summary",
+    "kind",
+    "system",
+    "scheme",
+    "scope_uri",
+    "sensitivity",
+    "approval",
+    "permission",
+    "status",
+    "title",
+    "compatibility",
+    "path",
+    "alias",
+    "endpoint",
+    "method",
+    "skill",
+    "owner",
+    "entrypoint",
+    "hostname",
+)
+_AUTO_COLLECTION_KEYS = (
+    "entries",
+    "operations",
+    "items",
+    "protocols",
+    "providers",
+    "offers",
+    "stages",
+    "nodes",
+    "processes",
+    "services",
+    "models",
+    "tools",
+)
+
+
+def _adapt_generic_entries(
+    source: dict[str, Any], rel: str, raw: bytes, doc: Any, fields: dict[str, Any]
+) -> list[dict[str, Any]]:
+    collection_key = fields.get("COLLECTION_KEY")
+    selected: Any = None
     if isinstance(doc, list):
-        items = [x for x in doc if isinstance(x, dict)]
+        selected = doc
     elif isinstance(doc, dict):
-        items = doc.get("entries") or doc.get("operations") or doc.get("items") or [doc]
+        if isinstance(collection_key, str) and collection_key:
+            selected = doc.get(collection_key)
+        else:
+            for key in _AUTO_COLLECTION_KEYS:
+                if doc.get(key) is not None:
+                    selected = doc[key]
+                    break
+            if selected is None:
+                selected = [doc]
     else:
         return []
+
+    pairs: list[tuple[str | None, dict[str, Any]]] = []
+    if isinstance(selected, dict):
+        pairs = [(str(k), v) for k, v in sorted(selected.items()) if isinstance(v, dict)]
+    elif isinstance(selected, list):
+        pairs = [(None, item) for item in selected if isinstance(item, dict)]
+    else:
+        return []
+
     entries: list[dict[str, Any]] = []
-    for item in items:
-        if not isinstance(item, dict):
-            continue
+    for key_id, item in pairs:
         cand = _base_candidate(source, rel, raw, item)
+        entry_id = str(item.get("id") or key_id or item.get("uri") or rel)
+        version_val = item.get("version")
+        if "uri" in item and item["uri"]:
+            uri = str(item["uri"])
+        elif key_id is not None:
+            uri = str(item.get("endpoint") or f"{source['kind']}://{key_id}")
+        elif item.get("id") and version_val is not None:
+            uri = f"{source['kind']}://{item['id']}/v{version_val}"
+        else:
+            uri = str(item.get("endpoint") or f"artifact://{rel}")
         cand.update(
             {
-                "id": str(item.get("id") or item.get("uri") or rel),
-                "uri": str(item.get("uri") or f"artifact://{rel}"),
-                "effects": _norm_effects(item.get("effects") or item.get("effect") or "read"),
+                "id": entry_id,
+                "uri": uri,
+                "effects": _derive_effects(item),
             }
         )
-        for k in ("name", "desc", "kind", "system", "scheme", "scope_uri", "sensitivity", "approval", "permission"):
+        if key_id is not None:
+            cand["name"] = str(item.get("name") or key_id)
+        if isinstance(version_val, (str, int)) and not isinstance(version_val, bool):
+            cand["version"] = str(version_val)
+        if isinstance(item.get("mutating"), bool):
+            cand["mutating"] = item["mutating"]
+        for k in _GENERIC_SCALAR_FIELDS:
             if k in item and isinstance(item[k], str):
                 cand[k] = item[k]
         entries.append(cand)
@@ -466,7 +560,7 @@ def load_source_candidates(source: dict[str, Any], root: Path) -> list[dict[str,
         elif adapter.startswith("poa-descriptor"):
             candidates.extend(_adapt_poa_catalog(source, rel, raw, doc))
         elif adapter.startswith("json-entries"):
-            candidates.extend(_adapt_generic_entries(source, rel, raw, doc))
+            candidates.extend(_adapt_generic_entries(source, rel, raw, doc, fields))
         else:
             raise RegistryError("REG-SPEC-002", f"unsupported adapter {adapter!r} in SOURCE {source['id']}")
     return candidates
