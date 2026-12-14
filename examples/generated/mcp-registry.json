@@ -1,0 +1,42 @@
+{
+  "authority": "catalog_only_no_execution_grant",
+  "entries": [
+    {
+      "content_sha256": "sha256:69a4f4b5a3d5330e1d0c69b1ff93749f83427f03a57fc98737626ee47bccedff",
+      "desc": "Rank candidate URI operations deterministically.",
+      "effects": [
+        "pure"
+      ],
+      "id": "route_candidates",
+      "input_schema": {
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "route_candidates",
+      "source_id": "DOCKURI_FUNCTIONS",
+      "source_kind": "uri-function",
+      "source_path": "fixtures/dockuri/dockuri.json",
+      "tags": [
+        "routing",
+        "runtime:dockuri"
+      ],
+      "uri": "proc://dockuri-demo/route/v1"
+    }
+  ],
+  "entry_count": 1,
+  "generated_by": "wellmanifest-registry/0.1.0",
+  "grants_execution_authority": false,
+  "projection_id": "MCP_V1",
+  "schema": "wellmanifest.registry/projection/v1",
+  "source_dsl": "ecosystem.registry.policy",
+  "spec_sha256": "sha256:47e811db84091ff4da0021f2c37f40e6cb63defaf29181ccb47b1eddd2f2eb43",
+  "target_schema": "wellmanifest.mcp/registry/v1",
+  "ttl": "P7D"
+}

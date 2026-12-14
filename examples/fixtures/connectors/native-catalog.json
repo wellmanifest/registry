@@ -1,0 +1,20 @@
+{
+  "schema": "uriprocess.native-catalog/v1",
+  "packages": [
+    {
+      "id": "github",
+      "public_uris": ["github://repo/status/v1"],
+      "repository": "urirun-connector-github",
+      "files": {"pyproject.toml": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+      "effects": ["read"],
+      "tags": ["git"]
+    },
+    {
+      "id": "unverified",
+      "public_uris": ["legacy://unverified/v1"],
+      "repository": "urirun-connector-legacy",
+      "digest_verified": false,
+      "effects": ["read"]
+    }
+  ]
+}

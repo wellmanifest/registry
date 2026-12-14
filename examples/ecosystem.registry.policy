@@ -1,0 +1,118 @@
+DOCUMENT ECOSYSTEM_REGISTRY
+VERSION 1
+LANGUAGE EN
+MODE STRICT
+PURPOSE "Reference Policy DSL v1.1 rules generating URI, Connector, SOA, and POA registries"
+POLICY "wellmanifest.registry/policy/v1"
+
+ALLOWED_READ_EFFECTS = ["pure", "read"]
+EXCLUDED_PATHS = ["**/.worktrees/**", "**/.venv/**", "**/node_modules/**"]
+POA_MAX_OPERATIONS = 64
+
+SOURCE DOCKURI_FUNCTIONS
+  KIND = "uri-function"
+  ADAPTER = "dockuri-manifest@v2"
+  ROOTS = ["fixtures/dockuri/dockuri.json"]
+  EXCLUDE = EXCLUDED_PATHS
+  SYMLINKS = "forbid"
+  PIN_MODE = "content-sha256"
+END
+
+SOURCE URIRUN_CONNECTORS
+  KIND = "connector"
+  ADAPTER = "uriprocess-native-catalog@v1"
+  ROOTS = ["fixtures/connectors/native-catalog.json"]
+  REPOSITORY = "https://github.com/subactor/uriprocess"
+  REVISION = "2ebac6b264e6bc9372041f46012efce687154a93"
+END
+
+SOURCE SOA_SERVICES
+  KIND = "soa-service"
+  ADAPTER = "wellmanifest-scope-catalog@v1"
+  ROOTS = ["fixtures/soa/service-health.json"]
+  REQUIRE_SCHEMES = ["service://", "https://"]
+END
+
+SOURCE POA_PROCESSES
+  KIND = "poa-process"
+  ADAPTER = "poa-descriptor@v1"
+  ROOTS = ["fixtures/poa/poa-catalog.json"]
+END
+
+PROJECTION MCP_V1
+  SCHEMA = "wellmanifest.mcp/registry/v1"
+  FORMAT = "repo-json@1"
+  OUTPUT = "generated/mcp-registry.json"
+  HASHES = ["artifactSha256", "semanticSha256"]
+  TTL = "P7D"
+END
+
+PROJECTION POA_MENU_V1
+  SCHEMA = "wellmanifest.poa/registry/v1"
+  FORMAT = "repo-json@1"
+  OUTPUT = "generated/poa-registry.json"
+  ALSO_EMIT = ["toon@1", "gbnf@1"]
+  SORT_BY = ["system", "uri"]
+  MAX_ENTRIES : INTEGER = POA_MAX_OPERATIONS
+END
+
+PROJECTION POA_GATED_V1
+  SCHEMA = "wellmanifest.poa/gated-registry/v1"
+  FORMAT = "repo-json@1"
+  OUTPUT = "generated/poa-gated.json"
+END
+
+PROJECTION CONNECTORS_V1
+  SCHEMA = "wellmanifest.registry/connectors/v1"
+  FORMAT = "repo-json@1"
+  OUTPUT = "generated/connectors-registry.json"
+END
+
+PROJECTION SOA_CATALOG_V1
+  SCHEMA = "wellmanifest.scope/service-catalog/v1"
+  FORMAT = "repo-json@1"
+  OUTPUT = "generated/soa-services.json"
+END
+
+TEMPLATE DENY_ENTRY
+  DO RECORD STATUS = "REJECTED"
+  FORBID INCLUDE
+END
+
+RULE REG-SEC-001 TYPE FORBIDDEN
+WHEN ENTRY.HAS_SECRET_LITERAL = TRUE OR ENTRY.IS_SYMLINK = TRUE
+DO APPLY_TEMPLATE DENY_ENTRY
+DO RECORD REASON = "SECRET_OR_SYMLINK_FORBIDDEN"
+
+SCOPE WHEN ENTRY.HAS_SECRET_LITERAL = FALSE AND ENTRY.IS_SYMLINK = FALSE
+
+  RULE REG-URI-001 TYPE REQUIRED
+  WHEN SOURCE.KIND = "uri-function" AND ENTRY.URI STARTS_WITH "proc://" AND ENTRY.INPUT_SCHEMA != NULL
+  DO NORMALIZE_EFFECTS FIELD = ENTRY.EFFECTS DEFAULT = "unknown"
+  DO INCLUDE TARGET = MCP_V1 TAG = "runtime:dockuri"
+
+  RULE REG-CONN-001 TYPE REQUIRED
+  WHEN SOURCE.KIND = "connector" AND ENTRY.DIGEST_VERIFIED = TRUE
+  DO INCLUDE TARGET = CONNECTORS_V1
+
+  RULE REG-SOA-001 TYPE REQUIRED
+  WHEN SOURCE.KIND = "soa-service" AND ENTRY.HEALTH_PATH != "" AND ENTRY.CREDENTIAL_MODE != "inline"
+  DO REQUIRE HAS_FIELDS(ENTRY, ["scope_uri"])
+  DO INCLUDE TARGET = SOA_CATALOG_V1
+
+  RULE REG-POA-READONLY-001 TYPE REQUIRED
+  WHEN SOURCE.KIND = "poa-process" AND ENTRY.EFFECTS SUBSET ALLOWED_READ_EFFECTS AND ENTRY.SENSITIVITY IN ["public", "internal"]
+  DO INCLUDE TARGET = POA_MENU_V1 APPROVAL = "none"
+
+  RULE REG-POA-MUTATE-001 TYPE REQUIRED
+  WHEN SOURCE.KIND = "poa-process" AND "write" IN ENTRY.EFFECTS
+  DO REQUIRE ENTRY.APPROVAL = "required" AND ENTRY.PERMISSION != ""
+  FORBID INCLUDE TARGET = POA_MENU_V1
+  DO INCLUDE TARGET = POA_GATED_V1
+
+END
+
+ASSERT UNIQUE(MCP_V1, "uri")
+ASSERT UNIQUE(POA_MENU_V1, "uri")
+ASSERT COUNT(POA_MENU_V1) <= POA_MAX_OPERATIONS
+ASSERT ALL_HAVE(POA_MENU_V1, ["source_id", "content_sha256", "effects"])

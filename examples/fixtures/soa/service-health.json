@@ -1,0 +1,22 @@
+{
+  "schema": "subactor.registry/service-health/v1",
+  "services": [
+    {
+      "id": "control-panel",
+      "label": "Control Panel",
+      "scope_uri": "service://subactor.com/subactor/platform/prod/control",
+      "scope": "production",
+      "endpoint": {"url": "https://control.subactor.com/health", "path": "/health"},
+      "credential_refs": {"mtls": "vault:subactor-control-mtls"},
+      "effects": ["read"]
+    },
+    {
+      "id": "bad-inline-secret",
+      "label": "Bad Service",
+      "scope_uri": "service://subactor.com/subactor/platform/prod/bad",
+      "endpoint": {"url": "https://bad.example/health", "path": "/health"},
+      "api_key": "sk-1234567890abcdefghijklmnop",
+      "effects": ["read"]
+    }
+  ]
+}

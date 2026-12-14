@@ -1,0 +1,5 @@
+# Documentation Index
+
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) — pipeline, evaluation model, and boundaries
+- [`ADOPTION_GUIDE.md`](ADOPTION_GUIDE.md) — migrating from hand-edited registries to Policy DSL v1.1
+- [`../spec/REGISTRY_STANDARD.md`](../spec/REGISTRY_STANDARD.md) — normative rules (`REG-SPEC-001`..`REG-DOM-004`)

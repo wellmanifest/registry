@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wellmanifest.dev/schemas/registry/registry-spec.schema.json",
+  "title": "Wellmanifest Registry Specification IR v1",
+  "description": "Closed specification IR compiled from Policy DSL v1.1 registry rules.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "spec_sha256",
+    "document",
+    "bindings",
+    "sources",
+    "projections",
+    "rules",
+    "assertions"
+  ],
+  "properties": {
+    "schema": {"const": "wellmanifest.registry/spec/v1"},
+    "spec_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "document": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "language", "mode", "purpose", "policy"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1, "maxLength": 160},
+        "version": {"type": "integer", "minimum": 1},
+        "language": {"type": ["string", "null"]},
+        "mode": {"enum": ["STRICT", "PROCEDURAL"]},
+        "purpose": {"type": ["string", "null"]},
+        "policy": {"type": ["string", "null"]}
+      }
+    },
+    "bindings": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "value"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 160},
+          "value": {}
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "adapter", "fields"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+          "kind": {"enum": ["uri-function", "connector", "soa-service", "poa-process", "artifact", "fleet-policy"]},
+          "adapter": {"type": "string", "minLength": 1, "maxLength": 128},
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "value_type", "value"],
+              "properties": {
+                "name": {"type": "string", "minLength": 1},
+                "value_type": {"type": ["string", "null"]},
+                "value": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "projections": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "schema", "format", "output", "fields"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+          "schema": {"type": "string", "minLength": 1, "maxLength": 200},
+          "format": {"enum": ["repo-json@1", "wire-json@1"]},
+          "output": {"type": "string", "minLength": 1, "maxLength": 320},
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "value_type", "value"],
+              "properties": {
+                "name": {"type": "string", "minLength": 1},
+                "value_type": {"type": ["string", "null"]},
+                "value": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "rules": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "type", "condition", "actions", "forbidden", "assertions", "next"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+          "type": {"enum": ["REQUIRED", "FORBIDDEN"]},
+          "condition": {},
+          "actions": {"type": "array"},
+          "forbidden": {"type": "array"},
+          "assertions": {"type": "array"},
+          "next": {"type": "array"}
+        }
+      }
+    },
+    "assertions": {
+      "type": "array",
+      "maxItems": 1024,
+      "items": {}
+    }
+  }
+}

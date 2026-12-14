@@ -1,0 +1,16 @@
+{
+  "artifactSha256": "sha256:4b3430fb4d044da6c04840ad3b6cde4ab0c35a3b996b872bf956f398d4e82ead",
+  "entryCount": 1,
+  "generator": {
+    "name": "wellmanifest-registry",
+    "version": "0.1.0"
+  },
+  "projectionId": "POA_GATED_V1",
+  "schema": "wellmanifest.registry/sidecar/v1",
+  "semanticSha256": "sha256:c8972cbfff03cd32ca77e4a1f5294989713579bd4176f9da31eb83bac34b9885",
+  "source": "ecosystem.registry.policy",
+  "specSha256": "sha256:47e811db84091ff4da0021f2c37f40e6cb63defaf29181ccb47b1eddd2f2eb43",
+  "target": "generated/poa-gated.json",
+  "targetFormat": "repo-json@1",
+  "targetSchema": "wellmanifest.poa/gated-registry/v1"
+}

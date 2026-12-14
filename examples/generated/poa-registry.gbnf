@@ -1,0 +1,3 @@
+# Closed GBNF selection grammar for projection POA_MENU_V1
+root ::= "{\"projection\":\"POA_MENU_V1\",\"uri\":" uri "}"
+uri ::= "\"proc://dockuri/paxlet/verify/v1\""

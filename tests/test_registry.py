@@ -1,0 +1,166 @@
+"""Unit and integration tests for wellmanifest/registry."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "standard"))
+
+import registry_check as S1  # noqa: E402
+from wellmanifest_registry.cli import main as cli_main  # noqa: E402
+from wellmanifest_registry.emitter import run_registry_pipeline  # noqa: E402
+from wellmanifest_registry.parser import RegistryError, compile_registry_spec  # noqa: E402
+
+
+def _schema_is_closed(node: object) -> bool:
+    if isinstance(node, dict):
+        if node.get("type") == "object" and node.get("additionalProperties") is not False:
+            return False
+        return all(_schema_is_closed(v) for v in node.values())
+    if isinstance(node, list):
+        return all(_schema_is_closed(v) for v in node)
+    return True
+
+
+class WellmanifestRegistryTest(unittest.TestCase):
+    def test_schemas_are_closed_and_dsl_manifest_digests_match(self):
+        for rel in (
+            "schemas/registry-spec.schema.json",
+            "schemas/registry-projection.schema.json",
+            "schemas/registry-sidecar.schema.json",
+        ):
+            with self.subTest(schema=rel):
+                schema = json.loads((ROOT / rel).read_text(encoding="utf-8"))
+                self.assertTrue(_schema_is_closed(schema), f"{rel} is not closed")
+
+        manifest = json.loads((ROOT / "dsl-manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual((ROOT / "VERSION").read_text(encoding="utf-8").strip(), manifest["version"])
+        for art in manifest["artifacts"]:
+            p = ROOT / art["path"]
+            self.assertTrue(p.is_file(), f"missing artifact {art['path']}")
+            digest = "sha256:" + hashlib.sha256(p.read_bytes()).hexdigest()
+            self.assertEqual(art["digest"], digest, f"digest mismatch for {art['path']}")
+
+    def test_example_ecosystem_spec_builds_and_checks_cleanly(self):
+        spec_path = ROOT / "examples/ecosystem.registry.policy"
+        report = run_registry_pipeline(spec_path, root=ROOT / "examples", write=False, check=True)
+        by_id = {p["projection_id"]: p for p in report["projections"]}
+        self.assertEqual(1, by_id["MCP_V1"]["entry_count"])
+        self.assertEqual(1, by_id["POA_MENU_V1"]["entry_count"])
+        self.assertEqual(1, by_id["POA_GATED_V1"]["entry_count"])
+        self.assertEqual(1, by_id["CONNECTORS_V1"]["entry_count"])
+        self.assertEqual(1, by_id["SOA_CATALOG_V1"]["entry_count"])
+
+        # Verify secret-bearing SOA service was rejected
+        rejected = [e for e in report["explain"] if e["id"] == "bad-inline-secret"]
+        self.assertEqual(1, len(rejected))
+        self.assertTrue(rejected[0]["rejected"])
+        self.assertIn("SECRET_OR_SYMLINK_FORBIDDEN", rejected[0]["reasons"])
+
+        # Verify TOON and GBNF outputs
+        toon = (ROOT / "examples/generated/poa-registry.toon").read_text(encoding="utf-8")
+        gbnf = (ROOT / "examples/generated/poa-registry.gbnf").read_text(encoding="utf-8")
+        self.assertIn("proc://dockuri/paxlet/verify/v1", toon)
+        self.assertIn("proc://dockuri/paxlet/verify/v1", gbnf)
+        self.assertNotIn("store-put", gbnf)
+
+    def test_tampering_triggers_reg_drift_001_in_cli_and_s1_checker(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ex_dir = Path(tmp) / "examples"
+            shutil.copytree(ROOT / "examples", ex_dir)
+            shutil.rmtree(ex_dir / "invalid", ignore_errors=True)
+            spec = ex_dir / "ecosystem.registry.policy"
+
+            self.assertEqual(0, cli_main(["check", str(spec), "--root", str(ex_dir)]))
+            self.assertEqual([], S1.check_repository(ex_dir, require_present=True))
+
+            # Hand-edit generated JSON -> must fail closed with REG-DRIFT-001
+            target = ex_dir / "generated/mcp-registry.json"
+            target.write_text(target.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+
+            with self.assertRaisesRegex(RegistryError, "REG-DRIFT-001"):
+                run_registry_pipeline(spec, root=ex_dir, write=False, check=True)
+            findings = S1.check_repository(ex_dir, require_present=True)
+            self.assertTrue(any(f["code"] == "REG-DRIFT-001" for f in findings))
+
+    def test_symlink_is_rejected_by_reg_sec_001(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            real_file = root / "secret_target.json"
+            real_file.write_text('{"app":"x","operations":[{"uri":"proc://x/y/v1","inputSchema":{}}]}', encoding="utf-8")
+            link_file = root / "dockuri.json"
+            os.symlink(real_file, link_file)
+
+            spec_path = root / "sym.registry.policy"
+            spec_path.write_text(
+                'DOCUMENT SYM_TEST\nVERSION 1\nMODE STRICT\n'
+                'SOURCE S1\n  KIND = "uri-function"\n  ADAPTER = "dockuri-manifest@v2"\n  ROOTS = ["dockuri.json"]\nEND\n'
+                'PROJECTION P1\n  SCHEMA = "wellmanifest.mcp/registry/v1"\n  OUTPUT = "generated/p1.json"\nEND\n'
+                'RULE R-SYM TYPE FORBIDDEN\nWHEN ENTRY.IS_SYMLINK = TRUE\nFORBID INCLUDE\n'
+                'RULE R-OK\nWHEN ENTRY.IS_SYMLINK = FALSE\nDO INCLUDE TARGET = P1\n',
+                encoding="utf-8",
+            )
+            report = run_registry_pipeline(spec_path, root=root, write=True, check=False)
+            run_registry_pipeline(spec_path, root=root, write=False, check=True)
+            self.assertEqual(0, report["projections"][0]["entry_count"])
+            self.assertTrue(report["explain"][0]["rejected"])
+
+    def test_global_assert_failure_aborts_before_write(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "ops.json").write_text(
+                json.dumps(
+                    {
+                        "app": "dup",
+                        "operations": [
+                            {"id": "a", "uri": "proc://dup/op/v1", "inputSchema": {}},
+                            {"id": "b", "uri": "proc://dup/op/v1", "inputSchema": {}},
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            spec = root / "dup.registry.policy"
+            spec.write_text(
+                'DOCUMENT DUP\nVERSION 1\nMODE STRICT\n'
+                'SOURCE S1\n  KIND = "uri-function"\n  ADAPTER = "dockuri-manifest@v2"\n  ROOTS = ["ops.json"]\nEND\n'
+                'PROJECTION P1\n  SCHEMA = "wellmanifest.mcp/registry/v1"\n  OUTPUT = "generated/p1.json"\nEND\n'
+                'RULE R-1\nWHEN ENTRY.URI != NULL\nDO INCLUDE TARGET = P1\n'
+                'ASSERT UNIQUE(P1, "uri")\n',
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RegistryError, "REG-INV-001"):
+                run_registry_pipeline(spec, root=root, write=True, check=False)
+            self.assertFalse((root / "generated/p1.json").exists())
+
+    def test_invalid_policies_fail_closed(self):
+        with self.assertRaisesRegex(RegistryError, "REG-SPEC-002"):
+            compile_registry_spec((ROOT / "examples/invalid/empty-block.registry.policy").read_text(encoding="utf-8"))
+        with self.assertRaisesRegex(RegistryError, "REG-SEC-001"):
+            compile_registry_spec((ROOT / "examples/invalid/secret-literal.registry.policy").read_text(encoding="utf-8"))
+
+    def test_standalone_s1_and_js_verifiers(self):
+        self.assertEqual(0, S1.main(["--all"]))
+        res = subprocess.run(
+            ["node", str(ROOT / "js/registry-check.mjs"), str(ROOT / "examples/generated/poa-registry.json")],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(0, res.returncode, res.stderr)
+        parsed = json.loads(res.stdout)
+        self.assertEqual("REGISTRY-JS-PASS", parsed["status"])
+
+
+if __name__ == "__main__":
+    unittest.main()

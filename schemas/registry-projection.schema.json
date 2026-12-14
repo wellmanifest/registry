@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wellmanifest.dev/schemas/registry/registry-projection.schema.json",
+  "title": "Wellmanifest Registry Projection Envelope v1",
+  "description": "Closed read-only catalog projection envelope generated from Policy DSL v1.1.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "projection_id",
+    "target_schema",
+    "authority",
+    "grants_execution_authority",
+    "source_dsl",
+    "spec_sha256",
+    "generated_by",
+    "entry_count",
+    "entries"
+  ],
+  "properties": {
+    "schema": {"const": "wellmanifest.registry/projection/v1"},
+    "projection_id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+    "target_schema": {"type": "string", "minLength": 1, "maxLength": 200},
+    "authority": {"const": "catalog_only_no_execution_grant"},
+    "grants_execution_authority": {"const": false},
+    "source_dsl": {"type": "string", "minLength": 1, "maxLength": 320},
+    "spec_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "generated_by": {"type": "string", "minLength": 1, "maxLength": 120},
+    "ttl": {"type": ["string", "null"]},
+    "entry_count": {"type": "integer", "minimum": 0},
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source_id", "source_kind", "source_path", "content_sha256", "effects"],
+        "properties": {
+          "id": {"type": "string"},
+          "uri": {"type": "string"},
+          "name": {"type": "string"},
+          "desc": {"type": "string"},
+          "kind": {"type": "string"},
+          "system": {"type": "string"},
+          "scheme": {"type": "string"},
+          "repository": {"type": "string"},
+          "revision": {"type": "string"},
+          "digest_verified": {"type": "boolean"},
+          "transports": {"type": "array", "items": {"type": "string"}},
+          "scope_uri": {"type": "string"},
+          "health_path": {"type": "string"},
+          "endpoint_url": {"type": "string"},
+          "credential_mode": {"type": "string"},
+          "credential_refs": {"type": "array", "items": {"type": "string"}},
+          "environment": {"type": "string"},
+          "sensitivity": {"type": "string"},
+          "approval": {"type": "string"},
+          "permission": {"type": "string"},
+          "triggers": {"type": "array", "items": {"type": "string"}},
+          "tags": {"type": "array", "items": {"type": "string"}},
+          "input_schema": {},
+          "output_schema": {},
+          "source_id": {"type": "string", "minLength": 1},
+          "source_kind": {"enum": ["uri-function", "connector", "soa-service", "poa-process", "artifact", "fleet-policy"]},
+          "source_path": {"type": "string", "minLength": 1},
+          "content_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+          "effects": {
+            "type": "array",
+            "minItems": 1,
+            "items": {"type": "string", "minLength": 1}
+          },
+          "recorded": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["key", "value"],
+              "properties": {
+                "key": {"type": "string", "minLength": 1},
+                "value": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

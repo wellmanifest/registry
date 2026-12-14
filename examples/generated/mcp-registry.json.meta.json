@@ -1,0 +1,16 @@
+{
+  "artifactSha256": "sha256:362f0057443384a323696cc7baff20843f024eb4aa57e880ff8ae390d0baf636",
+  "entryCount": 1,
+  "generator": {
+    "name": "wellmanifest-registry",
+    "version": "0.1.0"
+  },
+  "projectionId": "MCP_V1",
+  "schema": "wellmanifest.registry/sidecar/v1",
+  "semanticSha256": "sha256:133d70f4e14ee7f850970a96f12a7f0e8c1b3ec0ae188cc7f783b895b84e425c",
+  "source": "ecosystem.registry.policy",
+  "specSha256": "sha256:47e811db84091ff4da0021f2c37f40e6cb63defaf29181ccb47b1eddd2f2eb43",
+  "target": "generated/mcp-registry.json",
+  "targetFormat": "repo-json@1",
+  "targetSchema": "wellmanifest.mcp/registry/v1"
+}

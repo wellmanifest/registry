@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wellmanifest.dev/schemas/registry/registry-sidecar.schema.json",
+  "title": "Wellmanifest Registry Sidecar Metadata v1",
+  "description": "Dual-digest integrity sidecar preventing hand-edits and silent drift.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "projectionId",
+    "source",
+    "target",
+    "targetFormat",
+    "targetSchema",
+    "generator",
+    "specSha256",
+    "semanticSha256",
+    "artifactSha256",
+    "entryCount"
+  ],
+  "properties": {
+    "schema": {"const": "wellmanifest.registry/sidecar/v1"},
+    "projectionId": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+    "source": {"type": "string", "minLength": 1, "maxLength": 320},
+    "target": {"type": "string", "minLength": 1, "maxLength": 320},
+    "targetFormat": {"enum": ["repo-json@1", "wire-json@1"]},
+    "targetSchema": {"type": "string", "minLength": 1, "maxLength": 200},
+    "generator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "version": {"type": "string", "minLength": 1}
+      }
+    },
+    "specSha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "semanticSha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "artifactSha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "entryCount": {"type": "integer", "minimum": 0},
+    "extraArtifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["format", "path", "artifactSha256"],
+        "properties": {
+          "format": {"enum": ["toon@1", "gbnf@1"]},
+          "path": {"type": "string", "minLength": 1},
+          "artifactSha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "app": "dockuri-demo",
+  "operations": [
+    {
+      "id": "route_candidates",
+      "name": "route_candidates",
+      "uri": "proc://dockuri-demo/route/v1",
+      "desc": "Rank candidate URI operations deterministically.",
+      "effects": ["pure"],
+      "inputSchema": {
+        "type": "object",
+        "required": ["query"],
+        "properties": {"query": {"type": "string"}}
+      },
+      "tags": ["routing"]
+    },
+    {
+      "id": "missing_schema",
+      "name": "missing_schema",
+      "uri": "proc://dockuri-demo/missing/v1",
+      "desc": "Should be excluded because inputSchema is null.",
+      "effects": ["read"]
+    }
+  ]
+}

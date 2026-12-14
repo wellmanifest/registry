@@ -1,0 +1,27 @@
+{
+  "schema": "dockuri-paxlet.poa-registry/v1",
+  "system": "paxlet",
+  "operations": [
+    {
+      "id": "poa:paxlet-verify",
+      "uri": "proc://dockuri/paxlet/verify/v1",
+      "kind": "query",
+      "desc": "Verify a Paxlet manifest digest without executing actions.",
+      "effects": ["pure"],
+      "sensitivity": "public",
+      "approval": "none",
+      "triggers": ["paxlet verify", "verify paxlet manifest"]
+    },
+    {
+      "id": "poa:paxlet-store-put",
+      "uri": "proc://dockuri/paxlet/store-put/v1",
+      "kind": "command",
+      "desc": "Mutate package store (must be excluded from read-only POA menu).",
+      "effects": ["write"],
+      "sensitivity": "internal",
+      "approval": "required",
+      "permission": "paxlet.store.write",
+      "triggers": ["paxlet store put"]
+    }
+  ]
+}

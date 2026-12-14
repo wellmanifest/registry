@@ -1,0 +1,108 @@
+{
+  "schema": "wellmanifest.dsl/manifest/v1",
+  "id": "wellmanifest.registry",
+  "name": "Wellmanifest Registry DSL Standard",
+  "version": "0.1.0",
+  "status": "experimental",
+  "purpose": "Declarative Policy DSL v1.1 rules for generating deterministic URI-function, connector, SOA-service, and POA-process registries",
+  "domain": "registry-catalogs",
+  "owners": [
+    {
+      "kind": "repository",
+      "id": "github:wellmanifest/registry",
+      "responsibilities": [
+        "semantics",
+        "validation",
+        "compatibility",
+        "security"
+      ]
+    }
+  ],
+  "source": {
+    "repository": "https://github.com/wellmanifest/registry",
+    "path": "spec/REGISTRY_STANDARD.md",
+    "declaredVersion": "1",
+    "canonical": "text",
+    "mediaType": "application/vnd.wellmanifest.policy",
+    "selectors": []
+  },
+  "effectModel": "declarative-policy",
+  "unknownPolicy": "preserve",
+  "ownedPaths": [
+    "dsl-manifest.json",
+    "spec/**",
+    "schemas/**",
+    "standard/**",
+    "js/**",
+    "src/**",
+    "docs/**",
+    "examples/**"
+  ],
+  "artifacts": [
+    {
+      "path": "spec/REGISTRY_STANDARD.md",
+      "role": "normative-source",
+      "digest": "sha256:30c1d8d68e9bd86fadc04f5e938c0d7a31fefb2752abc91377ca7de2c9281320"
+    },
+    {
+      "path": "spec/registry-dsl.v1.gbnf",
+      "role": "grammar",
+      "digest": "sha256:a3c0547f2d1fd8e7cc6ab9937499450fc8dd9eda59b06917905117fd27ecf49c"
+    },
+    {
+      "path": "schemas/registry-spec.schema.json",
+      "role": "schema",
+      "digest": "sha256:84c40858a47e75f8d9855ba069ef2f4a67b595bda4d24b49350699fd3010fe1f"
+    },
+    {
+      "path": "schemas/registry-projection.schema.json",
+      "role": "schema",
+      "digest": "sha256:f3ff70ab03c5caee768ba4a0cf83a176d8722763cb6091e4fdbdf4f74352b3ef"
+    },
+    {
+      "path": "schemas/registry-sidecar.schema.json",
+      "role": "schema",
+      "digest": "sha256:2150edaeb6fe561bf1c7c617e4da7e67f01d92dafbb08f9d0f411de1259383e4"
+    },
+    {
+      "path": "standard/registry_check.py",
+      "role": "parser-contract",
+      "digest": "sha256:ac774fa2b1e9a6d6ed08de8f46a98082b1c5ac3e1d6113bfcad9784cc8450bfb"
+    },
+    {
+      "path": "js/registry-check.mjs",
+      "role": "parser-contract",
+      "digest": "sha256:a43ee43344f533b5889767839f9cc4ee39ce5ac01c534587aad7f39a9416553c"
+    },
+    {
+      "path": "docs/ARCHITECTURE.md",
+      "role": "documentation",
+      "digest": "sha256:7b3e7c59513c1cc67f17eb20f79280b30691b1606dd4579cd82f2c81a75094ba"
+    },
+    {
+      "path": "docs/ADOPTION_GUIDE.md",
+      "role": "documentation",
+      "digest": "sha256:d5f87dcab7b04529499df9900cdaa1d939422b5f8102dd51c23680e72c0d14cb"
+    },
+    {
+      "path": "examples/ecosystem.registry.policy",
+      "role": "example",
+      "digest": "sha256:47e811db84091ff4da0021f2c37f40e6cb63defaf29181ccb47b1eddd2f2eb43"
+    }
+  ],
+  "conformance": {
+    "commands": [
+      "python3 standard/registry_check.py --all",
+      "PYTHONPATH=src python3 -m unittest discover -s tests -v",
+      "PYTHONPATH=src python3 -m wellmanifest_registry.cli check examples/ecosystem.registry.policy --root examples",
+      "node js/registry-check.mjs examples/generated/poa-registry.json"
+    ],
+    "validExamples": [
+      "examples/ecosystem.registry.policy"
+    ],
+    "invalidExamples": [
+      "examples/invalid/empty-block.registry.policy",
+      "examples/invalid/secret-literal.registry.policy"
+    ]
+  }
+}

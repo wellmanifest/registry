@@ -1,0 +1,32 @@
+{
+  "authority": "catalog_only_no_execution_grant",
+  "entries": [
+    {
+      "content_sha256": "sha256:29fb4bdf6215798c005c72bb69179ee9c6f758f1a81cdd7db8bfc0c92a225cc1",
+      "digest_verified": true,
+      "effects": [
+        "read"
+      ],
+      "id": "github",
+      "repository": "urirun-connector-github",
+      "revision": "2ebac6b264e6bc9372041f46012efce687154a93",
+      "scheme": "github",
+      "source_id": "URIRUN_CONNECTORS",
+      "source_kind": "connector",
+      "source_path": "fixtures/connectors/native-catalog.json",
+      "tags": [
+        "git"
+      ],
+      "uri": "github://repo/status/v1"
+    }
+  ],
+  "entry_count": 1,
+  "generated_by": "wellmanifest-registry/0.1.0",
+  "grants_execution_authority": false,
+  "projection_id": "CONNECTORS_V1",
+  "schema": "wellmanifest.registry/projection/v1",
+  "source_dsl": "ecosystem.registry.policy",
+  "spec_sha256": "sha256:47e811db84091ff4da0021f2c37f40e6cb63defaf29181ccb47b1eddd2f2eb43",
+  "target_schema": "wellmanifest.registry/connectors/v1",
+  "ttl": null
+}

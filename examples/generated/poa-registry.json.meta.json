@@ -1,0 +1,28 @@
+{
+  "artifactSha256": "sha256:b4145b27ae09371185921b28fde1c5da3f4d61fd14c3f17d60f1d719d8b80928",
+  "entryCount": 1,
+  "extraArtifacts": [
+    {
+      "artifactSha256": "sha256:aefc819026243b4761e651aedd2d2e6f270b466ee6a39317fea9bcc5869ab682",
+      "format": "toon@1",
+      "path": "generated/poa-registry.toon"
+    },
+    {
+      "artifactSha256": "sha256:f37017f024fd163b65976af567ee123395d5e7e587be176cf26899e50954c4b1",
+      "format": "gbnf@1",
+      "path": "generated/poa-registry.gbnf"
+    }
+  ],
+  "generator": {
+    "name": "wellmanifest-registry",
+    "version": "0.1.0"
+  },
+  "projectionId": "POA_MENU_V1",
+  "schema": "wellmanifest.registry/sidecar/v1",
+  "semanticSha256": "sha256:9dc4eda4c58157129bf394f07cc1cfd0231e427040422cb474d174776ac1cfa2",
+  "source": "ecosystem.registry.policy",
+  "specSha256": "sha256:47e811db84091ff4da0021f2c37f40e6cb63defaf29181ccb47b1eddd2f2eb43",
+  "target": "generated/poa-registry.json",
+  "targetFormat": "repo-json@1",
+  "targetSchema": "wellmanifest.poa/registry/v1"
+}

@@ -1,0 +1,35 @@
+{
+  "authority": "catalog_only_no_execution_grant",
+  "entries": [
+    {
+      "approval": "none",
+      "content_sha256": "sha256:7a206fef5079932ca6022b58bf175d2599bcff75a4882abcc287ac842b173131",
+      "desc": "Verify a Paxlet manifest digest without executing actions.",
+      "effects": [
+        "pure"
+      ],
+      "id": "poa:paxlet-verify",
+      "kind": "query",
+      "permission": "",
+      "sensitivity": "public",
+      "source_id": "POA_PROCESSES",
+      "source_kind": "poa-process",
+      "source_path": "fixtures/poa/poa-catalog.json",
+      "system": "paxlet",
+      "triggers": [
+        "paxlet verify",
+        "verify paxlet manifest"
+      ],
+      "uri": "proc://dockuri/paxlet/verify/v1"
+    }
+  ],
+  "entry_count": 1,
+  "generated_by": "wellmanifest-registry/0.1.0",
+  "grants_execution_authority": false,
+  "projection_id": "POA_MENU_V1",
+  "schema": "wellmanifest.registry/projection/v1",
+  "source_dsl": "ecosystem.registry.policy",
+  "spec_sha256": "sha256:47e811db84091ff4da0021f2c37f40e6cb63defaf29181ccb47b1eddd2f2eb43",
+  "target_schema": "wellmanifest.poa/registry/v1",
+  "ttl": null
+}

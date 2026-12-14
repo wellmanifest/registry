@@ -1,0 +1,13 @@
+# Closed GBNF grammar for LLM-proposed registry rules (propose-only, Policy DSL v1.1).
+# Prevents free-form shell actions, credentials, or execution grants.
+root ::= "DOCUMENT " symbol "\nVERSION 1\nMODE STRICT\nPOLICY \"wellmanifest.registry/policy/v1\"\n\n" rule+
+rule ::= "RULE " stable-id " TYPE " rule-type "\nWHEN " condition "\n" directive+ "\n"
+rule-type ::= "REQUIRED" | "FORBIDDEN"
+condition ::= symbol " " op " " literal
+op ::= "=" | "!=" | "STARTS_WITH" | "ENDS_WITH" | "GLOB"
+directive ::= ("DO " opcode " TARGET = " stable-id "\n") | ("FORBID INCLUDE TARGET = " stable-id "\n")
+opcode ::= "INCLUDE" | "REQUIRE" | "RECORD" | "VALIDATE"
+stable-id ::= [A-Z] [A-Z0-9_-]*
+symbol ::= [A-Za-z_] [A-Za-z0-9_.:/-]*
+literal ::= string | "TRUE" | "FALSE" | "NULL"
+string ::= "\"" ([^"\\\x00-\x1f] | "\\" ["\\/bfnrt])* "\""

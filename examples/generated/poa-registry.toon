@@ -1,0 +1,3 @@
+# wellmanifest.registry/toon@1 projection=POA_MENU_V1 schema=wellmanifest.poa/registry/v1
+entries[1]{id,uri,source_kind,effects}:
+  poa:paxlet-verify,proc://dockuri/paxlet/verify/v1,poa-process,pure
