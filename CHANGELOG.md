@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.3
+- Support dotted nested `COLLECTION_KEY` paths (e.g. `spec.projects`) and `"."` root-dict mode in `json-entries@v1`, plus `process_ref` URI fallback and additional scalar/boolean/port metadata fields.
+
 ## 0.1.2
 - Extend `json-entries@v1` entry ID & URI fallback derivation (`sourceId`, `operation`, `name`) and preserve `type`, `agent`, `adapter`, `role`, `module`, `protocol`, and `baseUrl` scalar fields.
 

@@ -445,6 +445,21 @@ _GENERIC_SCALAR_FIELDS = (
     "module",
     "protocol",
     "baseUrl",
+    "organization",
+    "repository",
+    "lifecycle",
+    "family",
+    "transport",
+    "category",
+    "lane",
+    "stability",
+    "surface",
+    "host",
+    "process_ref",
+    "delivery_adapter",
+    "plan",
+    "kategoria",
+    "label",
 )
 _AUTO_COLLECTION_KEYS = (
     "entries",
@@ -471,7 +486,13 @@ def _adapt_generic_entries(
         selected = doc
     elif isinstance(doc, dict):
         if isinstance(collection_key, str) and collection_key:
-            selected = doc.get(collection_key)
+            if collection_key == ".":
+                selected = doc
+            else:
+                cur: Any = doc
+                for part in collection_key.split("."):
+                    cur = cur.get(part) if isinstance(cur, dict) else None
+                selected = cur
         else:
             for key in _AUTO_COLLECTION_KEYS:
                 if doc.get(key) is not None:
@@ -499,12 +520,14 @@ def _adapt_generic_entries(
             or item.get("sourceId")
             or item.get("operation")
             or item.get("name")
+            or item.get("process_ref")
             or item.get("uri")
             or rel
         )
         version_val = item.get("version")
-        if "uri" in item and item["uri"]:
-            uri = str(item["uri"])
+        explicit_uri = item.get("uri") or item.get("process_ref")
+        if explicit_uri:
+            uri = str(explicit_uri)
         elif key_id is not None:
             uri = str(item.get("endpoint") or f"{source['kind']}://{key_id}")
         elif entry_id != rel and version_val is not None:
@@ -526,6 +549,10 @@ def _adapt_generic_entries(
             cand["version"] = str(version_val)
         if isinstance(item.get("mutating"), bool):
             cand["mutating"] = item["mutating"]
+        if isinstance(item.get("validator_required"), bool):
+            cand["validator_required"] = item["validator_required"]
+        if isinstance(item.get("port"), int) and not isinstance(item.get("port"), bool):
+            cand["port"] = item["port"]
         for k in _GENERIC_SCALAR_FIELDS:
             if k in item and isinstance(item[k], str):
                 cand[k] = item[k]

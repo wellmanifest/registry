@@ -254,6 +254,45 @@ class WellmanifestRegistryTest(unittest.TestCase):
             self.assertEqual(("source.git.clone", "poa-process://source.git.clone"), (o_doc["entries"][0]["id"], o_doc["entries"][0]["uri"]))
             self.assertEqual(("Ollama", "soa-service://Ollama/vlatest"), (c_doc["entries"][0]["id"], c_doc["entries"][0]["uri"]))
 
+    def test_dotted_collection_key_root_dict_and_process_ref(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "tools.yaml").write_text(
+                "spec:\n  projects:\n    - id: subactor/registry\n      lifecycle: active\n",
+                encoding="utf-8",
+            )
+            (root / "ports.json").write_text(
+                json.dumps({"127.0.0.1:9000": {"host": "127.0.0.1", "port": 9000, "owner": "examples/cli"}}),
+                encoding="utf-8",
+            )
+            (routes_file := root / "routes.json").write_text(
+                json.dumps({"routes": [{"process_ref": "poa://subactor.dev/process/direct/v1", "validator_required": False}]}),
+                encoding="utf-8",
+            )
+            assert routes_file.exists()
+            spec = root / "nested.registry.policy"
+            spec.write_text(
+                'DOCUMENT NESTED\nVERSION 1\nMODE STRICT\n'
+                'SOURCE TOOLS\n  KIND = "artifact"\n  ADAPTER = "json-entries@v1"\n  COLLECTION_KEY = "spec.projects"\n  ROOTS = ["tools.yaml"]\nEND\n'
+                'SOURCE PORTS\n  KIND = "soa-service"\n  ADAPTER = "json-entries@v1"\n  COLLECTION_KEY = "."\n  ROOTS = ["ports.json"]\nEND\n'
+                'SOURCE ROUTES\n  KIND = "poa-process"\n  ADAPTER = "json-entries@v1"\n  COLLECTION_KEY = "routes"\n  ROOTS = ["routes.json"]\nEND\n'
+                'PROJECTION OUT_T\n  SCHEMA = "subactor.io/ecosystem/v1"\n  OUTPUT = "generated/t.json"\nEND\n'
+                'PROJECTION OUT_P\n  SCHEMA = "wellmanifest.scope/service-catalog/v1"\n  OUTPUT = "generated/p.json"\nEND\n'
+                'PROJECTION OUT_R\n  SCHEMA = "wellmanifest.poa/registry/v1"\n  OUTPUT = "generated/r.json"\nEND\n'
+                'RULE RT\nWHEN SOURCE.ID = "TOOLS"\nDO INCLUDE TARGET = OUT_T\n'
+                'RULE RP\nWHEN SOURCE.ID = "PORTS"\nDO INCLUDE TARGET = OUT_P\n'
+                'RULE RR\nWHEN SOURCE.ID = "ROUTES"\nDO INCLUDE TARGET = OUT_R\n',
+                encoding="utf-8",
+            )
+            run_registry_pipeline(spec, root=root, write=True, check=False)
+            run_registry_pipeline(spec, root=root, write=False, check=True)
+            t_doc = json.loads((root / "generated/t.json").read_text(encoding="utf-8"))
+            p_doc = json.loads((root / "generated/p.json").read_text(encoding="utf-8"))
+            r_doc = json.loads((root / "generated/r.json").read_text(encoding="utf-8"))
+            self.assertEqual("subactor/registry", t_doc["entries"][0]["id"])
+            self.assertEqual(("127.0.0.1:9000", "soa-service://127.0.0.1:9000"), (p_doc["entries"][0]["id"], p_doc["entries"][0]["uri"]))
+            self.assertEqual("poa://subactor.dev/process/direct/v1", r_doc["entries"][0]["uri"])
+
 
 if __name__ == "__main__":
     unittest.main()
