@@ -2,7 +2,7 @@
   "schema": "wellmanifest.dsl/manifest/v1",
   "id": "wellmanifest.registry",
   "name": "Wellmanifest Registry DSL Standard",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "status": "experimental",
   "purpose": "Declarative Policy DSL v1.1 rules for generating deterministic URI-function, connector, SOA-service, and POA-process registries",
   "domain": "registry-catalogs",

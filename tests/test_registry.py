@@ -293,6 +293,36 @@ class WellmanifestRegistryTest(unittest.TestCase):
             self.assertEqual(("127.0.0.1:9000", "soa-service://127.0.0.1:9000"), (p_doc["entries"][0]["id"], p_doc["entries"][0]["uri"]))
             self.assertEqual("poa://subactor.dev/process/direct/v1", r_doc["entries"][0]["uri"])
 
+    def test_json_entries_string_list_routes_and_effects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "connector.manifest.json").write_text(
+                json.dumps(
+                    {
+                        "id": "github",
+                        "routes": [
+                            "github://host/auth/query/status",
+                            "github://host/repo/command/clone",
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            spec = root / "routes.registry.policy"
+            spec.write_text(
+                'DOCUMENT GITHUB_ROUTES\nVERSION 1\nMODE STRICT\n'
+                'SOURCE GITHUB_ROUTES\n  KIND = "connector"\n  ADAPTER = "json-entries@v1"\n  COLLECTION_KEY = "routes"\n  ROOTS = ["connector.manifest.json"]\nEND\n'
+                'PROJECTION ROUTES_OUT\n  SCHEMA = "wellmanifest.registry/connectors/v1"\n  OUTPUT = "generated/routes.json"\nEND\n'
+                'RULE R1\nWHEN SOURCE.ID = "GITHUB_ROUTES" AND ENTRY.SCHEME = "github"\nDO INCLUDE TARGET = ROUTES_OUT\n',
+                encoding="utf-8",
+            )
+            run_registry_pipeline(spec, root=root, write=True, check=False)
+            run_registry_pipeline(spec, root=root, write=False, check=True)
+            doc = json.loads((root / "generated/routes.json").read_text(encoding="utf-8"))
+            by_id = {entry["id"]: entry for entry in doc["entries"]}
+            self.assertEqual(["read"], by_id["github://host/auth/query/status"]["effects"])
+            self.assertEqual(["write"], by_id["github://host/repo/command/clone"]["effects"])
+
 
 if __name__ == "__main__":
     unittest.main()

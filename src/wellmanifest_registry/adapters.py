@@ -460,6 +460,14 @@ _GENERIC_SCALAR_FIELDS = (
     "plan",
     "kategoria",
     "label",
+    "group",
+    "detection",
+    "default_controller",
+    "project",
+    "language",
+    "operation_uri",
+    "root_cause_authority",
+    "provenance",
 )
 _AUTO_COLLECTION_KEYS = (
     "entries",
@@ -507,7 +515,25 @@ def _adapt_generic_entries(
     if isinstance(selected, dict):
         pairs = [(str(k), v) for k, v in sorted(selected.items()) if isinstance(v, dict)]
     elif isinstance(selected, list):
-        pairs = [(None, item) for item in selected if isinstance(item, dict)]
+        for item in selected:
+            if isinstance(item, dict):
+                pairs.append((None, item))
+            elif isinstance(item, str) and item.strip():
+                text = item.strip()
+                uri = text if "://" in text else f"{source['kind']}://{text}"
+                scheme = uri.split("://", 1)[0] if "://" in uri else source["kind"]
+                effects = ["write"] if "/command/" in uri else ["read"]
+                pairs.append(
+                    (
+                        None,
+                        {
+                            "id": text,
+                            "uri": uri,
+                            "scheme": scheme,
+                            "effects": effects,
+                        },
+                    )
+                )
     else:
         return []
 
