@@ -12,6 +12,8 @@ from .adapters import load_source_candidates
 from .evaluator import evaluate_spec
 from .parser import RegistryError, compile_registry_spec
 
+GENERATOR_COMPAT_VERSION = "0.1.0"
+
 
 def _sha256_bytes(raw: bytes) -> str:
     return "sha256:" + hashlib.sha256(raw).hexdigest()
@@ -104,7 +106,7 @@ def run_registry_pipeline(
             "grants_execution_authority": False,
             "source_dsl": spec_rel,
             "spec_sha256": spec["spec_sha256"],
-            "generated_by": f"wellmanifest-registry/{__version__}",
+            "generated_by": f"wellmanifest-registry/{GENERATOR_COMPAT_VERSION}",
             "ttl": fields.get("TTL"),
             "entry_count": len(entries),
             "entries": entries,
@@ -142,7 +144,7 @@ def run_registry_pipeline(
             "target": proj["output"],
             "targetFormat": proj["format"],
             "targetSchema": proj["schema"],
-            "generator": {"name": "wellmanifest-registry", "version": __version__},
+            "generator": {"name": "wellmanifest-registry", "version": GENERATOR_COMPAT_VERSION},
             "specSha256": spec["spec_sha256"],
             "semanticSha256": semantic_sha,
             "artifactSha256": artifact_sha,

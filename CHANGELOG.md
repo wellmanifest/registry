@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+- Add fail-closed Phase 2 runtime readers (`wellmanifest_registry.load_projection` / `verify_projection` in `src/wellmanifest_registry/runtime.py` and Node ESM `js/registry-reader.mjs`) verifying raw+semantic SHA-256, spec SHA-256, `extraArtifacts`, authority flags, and symlinks.
+- Add `verify` and `read` subcommands to `wellmanifest-registry` CLI and publish `docs/PHASE2_CUTOVER.md` (`PLF-35627`).
+- Keep `GENERATOR_COMPAT_VERSION = "0.1.0"` in `emitter.py` so existing `0.1.x` projections remain byte-compatible without regeneration.
+
 ## 0.1.9
 - Add `ticket` to `json-entries@v1` ID fallback chain (right after `action_id`, before `name`) so benchmark/suite catalogs with shared project `name` values and unique `ticket` IDs receive distinct entries; preserve `ticket` and `anomaly_class` scalar fields.
 

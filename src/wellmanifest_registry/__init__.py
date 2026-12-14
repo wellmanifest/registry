@@ -1,4 +1,15 @@
-"""Wellmanifest Registry: declarative Policy DSL v1.1 registry compiler and verifier."""
+"""Wellmanifest Registry: declarative Policy DSL v1.1 registry compiler and fail-closed runtime reader."""
 
-__version__ = "0.1.0"
-__all__ = ["__version__"]
+from __future__ import annotations
+
+from .parser import RegistryError
+from .runtime import RegistryProjection, load_projection, verify_projection
+
+__version__ = "0.2.0"
+__all__ = [
+    "RegistryError",
+    "RegistryProjection",
+    "__version__",
+    "load_projection",
+    "verify_projection",
+]

@@ -10,6 +10,7 @@ from typing import Iterable
 
 from .emitter import run_registry_pipeline
 from .parser import RegistryError, compile_registry_spec
+from .runtime import load_projection, verify_projection
 
 
 def main(argv: Iterable[str] | None = None) -> int:
@@ -35,6 +36,21 @@ def main(argv: Iterable[str] | None = None) -> int:
     p_exp.add_argument("spec", type=Path)
     p_exp.add_argument("--root", type=Path, default=None)
 
+    p_verify = sub.add_parser("verify", help="Verify a generated projection + sidecar fail-closed for runtime use")
+    p_verify.add_argument("projection", type=Path)
+    p_verify.add_argument("--root", type=Path, default=None)
+    p_verify.add_argument("--spec", type=Path, default=None)
+    p_verify.add_argument("--target-schema", default=None)
+    p_verify.add_argument("--no-extra", action="store_true", help="Skip SHA-256 verification of extraArtifacts")
+
+    p_read = sub.add_parser("read", help="Verify and emit entries (or lookup by --id / --uri) from a projection")
+    p_read.add_argument("projection", type=Path)
+    p_read.add_argument("--root", type=Path, default=None)
+    p_read.add_argument("--spec", type=Path, default=None)
+    p_read.add_argument("--target-schema", default=None)
+    p_read.add_argument("--id", dest="entry_id", default=None)
+    p_read.add_argument("--uri", default=None)
+
     args = parser.parse_args(list(argv) if argv is not None else None)
     try:
         if args.command == "validate":
@@ -56,6 +72,34 @@ def main(argv: Iterable[str] | None = None) -> int:
         elif args.command == "explain":
             report = run_registry_pipeline(args.spec, root=args.root, write=False, check=False)
             print(json.dumps(report["explain"], ensure_ascii=False, indent=2, sort_keys=True))
+        elif args.command == "verify":
+            res = verify_projection(
+                args.projection,
+                root=args.root,
+                spec_path=args.spec,
+                expected_target_schema=args.target_schema,
+                verify_extra_artifacts=not args.no_extra,
+            )
+            print(json.dumps(res["summary"], ensure_ascii=False, indent=2, sort_keys=True))
+        elif args.command == "read":
+            proj = load_projection(
+                args.projection,
+                root=args.root,
+                spec_path=args.spec,
+                expected_target_schema=args.target_schema,
+            )
+            if args.entry_id is not None:
+                item = proj.by_id(args.entry_id)
+                if item is None:
+                    raise RegistryError("REG-DRIFT-001", f"entry id not found: {args.entry_id}")
+                print(json.dumps(item, ensure_ascii=False, indent=2, sort_keys=True))
+            elif args.uri is not None:
+                item = proj.by_uri(args.uri)
+                if item is None:
+                    raise RegistryError("REG-DRIFT-001", f"entry uri not found: {args.uri}")
+                print(json.dumps(item, ensure_ascii=False, indent=2, sort_keys=True))
+            else:
+                print(json.dumps(list(proj.entries), ensure_ascii=False, indent=2, sort_keys=True))
     except (OSError, json.JSONDecodeError, RegistryError) as err:
         print(err, file=sys.stderr)
         return 1
