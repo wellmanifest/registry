@@ -1,9 +1,9 @@
-# Wellmanifest Registry Rollout Report (`wellmanifest/registry@0.1.9`)
+# Wellmanifest Registry Rollout Report (`wellmanifest/registry@0.2.0`)
 
 Snapshot date: **2026-12-14**  
-Standard repository: `wellmanifest/registry` (`main` at `0.1.9`)
+Standard repository: `wellmanifest/registry` (`main` at `0.2.0`)
 
-## 1. Standard Evolution (`0.1.0` -> `0.1.9`)
+## 1. Standard Evolution (`0.1.0` -> `0.2.0`)
 
 - **`0.1.0`**: Normative specification (`spec/REGISTRY_STANDARD.md`), GBNF grammar (`spec/registry-dsl.v1.gbnf`), closed JSON Schemas, Policy DSL v1.1 parser/evaluator, `repo-json@1` + TOON + GBNF emitter, dual-hash `.meta.json` sidecar, S1 checker (`standard/registry_check.py`), Node ESM verifier (`js/registry-check.mjs`).
 - **`0.1.1` – `0.1.2`**: `COLLECTION_KEY` and expanded collection auto-discovery (`protocols`, `providers`, `offers`, `stages`, `nodes`, `processes`, `services`, `models`, `tools`), boolean `mutating` effect derivation, `sourceId`/`operation`/`name` ID fallbacks, scalar metadata preservation.
@@ -12,6 +12,7 @@ Standard repository: `wellmanifest/registry` (`main` at `0.1.9`)
 - **`0.1.7`**: `"query"`/`"command"` effect normalization, `action_id` and `reference` ID fallbacks, `reference` resolution in `explicit_uri`, `action_id`/`connector_id`/`engine` scalar fields.
 - **`0.1.8`**: Preserve leading dots on dot-directory `ROOTS` and `EXCLUDE` paths (`_strip_dot_slash` replacing `.lstrip("./")`, e.g. `.governance/poa-operations.json`).
 - **`0.1.9`**: `ticket` ID fallback (after `action_id`, before `name`) and `ticket`/`anomaly_class` scalar preservation for suite catalogs with shared project names.
+- **`0.2.0`**: Fail-closed Phase 2 runtime readers (`wellmanifest_registry.load_projection` / `verify_projection` and Node ESM `js/registry-reader.mjs`), `verify` / `read` CLI subcommands, and `docs/PHASE2_CUTOVER.md` (`PLF-35627`).
 
 ## 2. Live Rollout Coverage (Verified 2026-12-14)
 
@@ -27,7 +28,7 @@ Standard repository: `wellmanifest/registry` (`main` at `0.1.9`)
 
 All tickets in `.subactor/recovery/registry-rollout-20261214/queued-tickets.json` were created with canonical per-project repository bindings (`sync.planfile_target.repository` + `repository:<owner>/<repo>`) and verified via `GET /tickets/<id>`.
 
-### Reconciled as `done` (`15`)
+### Reconciled as `done` (`16`)
 
 | Planfile ID | Repository | Merged PR | Merge Commit |
 | --- | --- | --- | --- |
@@ -46,10 +47,11 @@ All tickets in `.subactor/recovery/registry-rollout-20261214/queued-tickets.json
 | `PLF-35607` | `bioxfoundry/twin-dsl` | `#3` | `513e10d` |
 | `PLF-35609` | `semcod/portalhub` | `#17` | `c282ae2` |
 | `PLF-35612` | `uri-pot/uribench` | `#3` | `f98d6ef` |
+| `PLF-35627` | `wellmanifest/registry` (`0.2.0` cutover) | `main` | `876c264` |
 
-### Remaining `open` (`34`) by Category
+### Remaining `open` (`33`) by Category
 
-- **Phase 2 platform integration & runtime cutover (`3`, `high`)**: `PLF-35622` (`wellmanifest/wellman` — integrate `wellmanifest/registry` into `wellman.registry` and `wellman check`), `PLF-35625` (`subactor/validator-agent` — enforce `wellmanifest-registry check` drift gate in OneDev/Validator CI profiles), `PLF-35627` (`wellmanifest/registry` — Phase 2 runtime projection readers and manual-edit deprecation).
+- **Phase 2 platform integration (`2`, `high`)**: `PLF-35622` (`wellmanifest/wellman` — integrate `wellmanifest/registry` into `wellman.registry` and `wellman check`), `PLF-35625` (`subactor/validator-agent` — enforce `wellmanifest-registry check` drift gate in OneDev/Validator CI profiles).
 - **Dirty primary checkout / active sibling worktrees (`12`)**: `PLF-35557` (`heyasa/willman`), `PLF-35558` (`heyasa/willmux`), `PLF-35563` (`subactor/connectors`), `PLF-35578` (`autogrammar/data2dsl`), `PLF-35579` (`maskservice/viewer`), `PLF-35583` (`subactor/llm-code-benchmark`), `PLF-35584` (`subactor/shell`), `PLF-35585` (`subactor/skills-agent`), `PLF-35586` (`subactor/www-sub-actor`), `PLF-35589` (`wellmanifest/lifecycle`), `PLF-35608` (`kvmouse/esp32key`), `PLF-35610` (`semcod/uncrash`).
 - **`GOV-WORK-START-001` / foreign ticket observation (`6`)**: `PLF-35551` (`dockuri/willrust`), `PLF-35555` (`dockuri/paxlet`), `PLF-35569` (`wellmanifest/data-plane`), `PLF-35570` (`wellmanifest/wellman`), `PLF-35576` (`wellmanifest/goal`), `PLF-35598` (`uri-pot/old_uripot`).
 - **Broken or untracked governance index (`5`)**: `PLF-35552` (`dockuri/urirun-llm-runtime`), `PLF-35553` (`dockuri/curi`), `PLF-35554` (`dockuri/dockuri-spec`), `PLF-35564` (`subactor/offer`), `PLF-35565` (`subactor/twin-developer`).
@@ -58,9 +60,11 @@ All tickets in `.subactor/recovery/registry-rollout-20261214/queued-tickets.json
 - **Security gate `REG-SEC-001` (`has_secret_literal=True`) (`1`)**: `PLF-35604` (`digitaltwin-run/plesk-service-twin`).
 - **Untracked catalog missing from `origin/main` (`1`)**: `PLF-35611` (`tom-sapletta-com/ymll`).
 
-## 4. Verification Baseline on `0.1.9`
+## 4. Verification Baseline on `0.2.0`
 
-- `PYTHONPATH=src python3 -m unittest discover -s tests -v`: **16/16 OK**
+- `PYTHONPATH=src python3 -m unittest discover -s tests -v`: **18/18 OK**
+- `node --test tests/test_js_reader.mjs`: **2/2 pass**
 - `python3 standard/registry_check.py --all`: `REGISTRY-S1-CONFORMANCE-PASS`
 - `PYTHONPATH=src python3 -m wellmanifest_registry.cli check examples/ecosystem.registry.policy --root examples`: `REGISTRY-CHECK-PASS`
+- `PYTHONPATH=src python3 -m wellmanifest_registry.cli verify examples/generated/poa-registry.json --root examples`: `REGISTRY-RUNTIME-PASS`
 - `node js/registry-check.mjs examples/generated/poa-registry.json`: `REGISTRY-JS-PASS`
