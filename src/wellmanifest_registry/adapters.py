@@ -649,6 +649,7 @@ def _adapt_generic_entries(
             or item.get("process_ref")
             or item.get("reference")
             or item.get("uri")
+            or item.get("path")
             or rel
         )
         version_val = item.get("version")
