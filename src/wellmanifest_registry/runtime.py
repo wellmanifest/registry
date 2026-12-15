@@ -6,10 +6,81 @@ from copy import deepcopy
 from dataclasses import dataclass
 import hashlib
 import json
+import os
 from pathlib import Path
+import re
+import time
 from typing import Any
 
-from .parser import RegistryError
+from .adapters import collect_source_digests
+from .parser import RegistryError, compile_registry_spec
+
+_ISO_DURATION_RE = re.compile(
+    r"^P(?:(?P<weeks>[0-9]+)W|(?:(?P<days>[0-9]+)D)?(?:T(?:(?P<hours>[0-9]+)H)?(?:(?P<minutes>[0-9]+)M)?(?:(?P<seconds>[0-9]+(?:\.[0-9]+)?)S)?)?)$"
+)
+
+
+def _parse_iso_duration_seconds(ttl: str) -> float:
+    raw = ttl.strip()
+    m = _ISO_DURATION_RE.fullmatch(raw)
+    if not m or not any(m.group(g) is not None for g in ("weeks", "days", "hours", "minutes", "seconds")):
+        raise RegistryError("REG-SPEC-002", f"invalid ISO-8601 TTL duration: {ttl!r}")
+    if "T" in raw and not any(m.group(g) is not None for g in ("hours", "minutes", "seconds")):
+        raise RegistryError("REG-SPEC-002", f"invalid ISO-8601 TTL duration: {ttl!r}")
+    return (
+        int(m.group("weeks") or 0) * 7 * 86400
+        + int(m.group("days") or 0) * 86400
+        + int(m.group("hours") or 0) * 3600
+        + int(m.group("minutes") or 0) * 60
+        + float(m.group("seconds") or 0.0)
+    )
+
+
+def _verify_source_freshness(
+    meta: dict[str, Any], base_root: Path | None, *, allow_symlinks: bool
+) -> int:
+    source_digests = meta.get("sourceDigests")
+    source_fp = meta.get("sourceFingerprint")
+    if not isinstance(source_digests, list) or not isinstance(source_fp, str) or not source_fp:
+        raise RegistryError("REG-DRIFT-001", "sidecar missing sourceDigests/sourceFingerprint for --check-sources")
+    actual_fp = _semantic_sha256(source_digests)
+    if actual_fp != source_fp:
+        raise RegistryError(
+            "REG-DRIFT-001",
+            f"sourceFingerprint mismatch ({actual_fp} != {source_fp})",
+        )
+    verified = 0
+    for item in source_digests:
+        if not isinstance(item, dict) or not item.get("path") or not item.get("sha256"):
+            raise RegistryError("REG-DRIFT-001", "invalid sourceDigests entry in sidecar")
+        rel = str(item["path"])
+        if rel.startswith("repo:"):
+            verified += 1
+            continue
+        if base_root is None:
+            raise RegistryError("REG-DRIFT-001", f"root required to verify source path {rel}")
+        raw_abs = Path(os.path.abspath(base_root / rel))
+        if raw_abs != base_root and base_root not in raw_abs.parents:
+            raise RegistryError("REG-SEC-001", f"source path escapes root: {rel}")
+        if not allow_symlinks:
+            cur = base_root / rel
+            while cur != base_root and cur != cur.parent:
+                if cur.is_symlink():
+                    raise RegistryError("REG-SEC-001", f"refusing symlinked source path: {rel}")
+                cur = cur.parent
+        resolved = raw_abs.resolve()
+        if resolved != base_root and base_root not in resolved.parents:
+            raise RegistryError("REG-SEC-001", f"source path escapes root: {rel}")
+        if not resolved.is_file():
+            raise RegistryError("REG-DRIFT-001", f"missing tracked source file: {rel}")
+        actual_sha = _sha256_bytes(resolved.read_bytes())
+        if actual_sha != item["sha256"]:
+            raise RegistryError(
+                "REG-DRIFT-001",
+                f"source file changed since projection build: {rel} ({actual_sha} != {item['sha256']})",
+            )
+        verified += 1
+    return verified
 
 
 def _sha256_bytes(raw: bytes) -> str:
@@ -99,6 +170,9 @@ def verify_projection(
     expected_target_schema: str | None = None,
     verify_extra_artifacts: bool = True,
     allow_symlinks: bool = False,
+    check_sources: bool = False,
+    check_ttl: bool = False,
+    now: float | None = None,
 ) -> dict[str, Any]:
     """Verify projection, .meta.json dual-hash integrity, optional spec, and extra artifacts."""
     proj_path = Path(projection_path)
@@ -203,6 +277,20 @@ def verify_projection(
                     f"extra artifact SHA-256 mismatch for {extra['path']}: {extra_sha} != {extra.get('artifactSha256')}",
                 )
 
+    if check_ttl and doc.get("ttl") is not None:
+        ttl_seconds = _parse_iso_duration_seconds(str(doc["ttl"]))
+        current_now = time.time() if now is None else float(now)
+        age_seconds = current_now - proj_path.stat().st_mtime
+        if age_seconds > ttl_seconds:
+            raise RegistryError(
+                "REG-DRIFT-001",
+                f"projection TTL expired ({age_seconds:.1f}s > {ttl_seconds:.1f}s)",
+            )
+
+    verified_sources = 0
+    if check_sources:
+        verified_sources = _verify_source_freshness(meta, base_root, allow_symlinks=allow_symlinks)
+
     return {
         "doc": doc,
         "meta": meta,
@@ -216,6 +304,8 @@ def verify_projection(
             "artifactSha256": actual_artifact_sha,
             "entryCount": len(entries),
             "verifiedExtraArtifacts": len(extra_artifacts) if verify_extra_artifacts else 0,
+            "verifiedSources": verified_sources,
+            "sourceFingerprint": meta.get("sourceFingerprint"),
         },
     }
 
@@ -228,6 +318,9 @@ def load_projection(
     expected_target_schema: str | None = None,
     verify_extra_artifacts: bool = True,
     allow_symlinks: bool = False,
+    check_sources: bool = False,
+    check_ttl: bool = False,
+    now: float | None = None,
 ) -> RegistryProjection:
     """Verify projection fail-closed and return an immutable RegistryProjection object."""
     verified = verify_projection(
@@ -237,6 +330,9 @@ def load_projection(
         expected_target_schema=expected_target_schema,
         verify_extra_artifacts=verify_extra_artifacts,
         allow_symlinks=allow_symlinks,
+        check_sources=check_sources,
+        check_ttl=check_ttl,
+        now=now,
     )
     doc = verified["doc"]
     meta = verified["meta"]
@@ -254,3 +350,118 @@ def load_projection(
         authority=str(doc["authority"]),
         grants_execution_authority=bool(doc["grants_execution_authority"]),
     )
+
+
+def resolve_projection_report(
+    spec_path: Path | str,
+    *,
+    projection_id: str | None = None,
+    root: Path | str | None = None,
+    expected_target_schema: str | None = None,
+    check_ttl: bool = False,
+    force: bool = False,
+    now: float | None = None,
+) -> dict[str, Any]:
+    """Load verified projection on cache hit or rebuild atomically when sources/DSL/TTL drift."""
+    from .emitter import run_registry_pipeline
+
+    spec_file = Path(spec_path)
+    _check_not_symlink(spec_file, "spec", allow_symlinks=False)
+    spec = compile_registry_spec(spec_file.read_text(encoding="utf-8"))
+    base_root = Path(root).resolve() if root is not None else spec_file.parent.resolve()
+
+    if projection_id is None:
+        proj_decl = spec["projections"][0]
+    else:
+        matches = [p for p in spec["projections"] if p["id"] == projection_id]
+        if not matches:
+            raise RegistryError("REG-SPEC-002", f"unknown projection {projection_id!r}")
+        proj_decl = matches[0]
+
+    out_path = (base_root / proj_decl["output"]).resolve()
+    if out_path != base_root and not out_path.is_relative_to(base_root):
+        raise RegistryError("REG-SEC-001", f"projection output escapes root: {proj_decl['output']}")
+
+    proj_fields = {f["name"]: f["value"] for f in proj_decl.get("fields", [])}
+    track_sources = bool(
+        any(str(s.get("adapter") or "").startswith("workspace-ci") for s in spec["sources"])
+        or proj_fields.get("REFRESH") == "on-source-change"
+        or proj_fields.get("TRACK_SOURCES") is True
+    )
+    _, live_fp = collect_source_digests(spec, base_root)
+
+    cache_hit = False
+    if not force and not out_path.is_symlink() and out_path.is_file():
+        try:
+            verified = verify_projection(
+                out_path,
+                root=base_root,
+                spec_path=spec_file,
+                expected_target_schema=expected_target_schema,
+                verify_extra_artifacts=True,
+                check_sources=False,
+                check_ttl=check_ttl,
+                now=now,
+            )
+            meta = verified["meta"]
+            if meta.get("specSha256") == spec["spec_sha256"]:
+                if track_sources:
+                    cache_hit = meta.get("sourceFingerprint") == live_fp
+                elif meta.get("sourceFingerprint") is not None:
+                    cache_hit = meta.get("sourceFingerprint") == live_fp
+                else:
+                    run_registry_pipeline(spec_file, root=base_root, write=False, check=True)
+                    cache_hit = True
+        except RegistryError:
+            cache_hit = False
+
+    if not cache_hit:
+        run_registry_pipeline(spec_file, root=base_root, write=True, check=False)
+
+    projection = load_projection(
+        out_path,
+        root=base_root,
+        spec_path=spec_file,
+        expected_target_schema=expected_target_schema,
+        verify_extra_artifacts=True,
+        check_sources=track_sources,
+        check_ttl=bool(check_ttl and cache_hit),
+        now=now,
+    )
+    return {
+        "projection": projection,
+        "summary": {
+            "status": "REGISTRY-RESOLVE-PASS",
+            "cacheHit": cache_hit,
+            "rebuilt": not cache_hit,
+            "projectionId": projection.projection_id,
+            "targetSchema": projection.target_schema,
+            "entryCount": projection.entry_count,
+            "specSha256": projection.spec_sha256,
+            "artifactSha256": projection.artifact_sha256,
+            "semanticSha256": projection.semantic_sha256,
+            "sourceFingerprint": live_fp if track_sources else None,
+        },
+    }
+
+
+def resolve_projection(
+    spec_path: Path | str,
+    *,
+    projection_id: str | None = None,
+    root: Path | str | None = None,
+    expected_target_schema: str | None = None,
+    check_ttl: bool = False,
+    force: bool = False,
+    now: float | None = None,
+) -> RegistryProjection:
+    """Resolve and return a verified live RegistryProjection, rebuilding on drift."""
+    return resolve_projection_report(
+        spec_path,
+        projection_id=projection_id,
+        root=root,
+        expected_target_schema=expected_target_schema,
+        check_ttl=check_ttl,
+        force=force,
+        now=now,
+    )["projection"]

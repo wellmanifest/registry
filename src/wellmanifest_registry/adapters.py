@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import re
+import tomllib
 from typing import Any
 
 from .parser import RegistryError, has_secret_literal
@@ -503,6 +504,29 @@ _GENERIC_SCALAR_FIELDS = (
     "ticket",
     "anomaly_class",
 )
+_FLEET_SCALAR_FIELDS = (
+    "merge_method",
+    "profile",
+    "policy_source",
+    "ci_digest",
+)
+_FLEET_BOOL_FIELDS = (
+    "scheduled_scan",
+    "include_forks",
+    "respect_repository_scan",
+    "has_onedev",
+    "has_ci",
+    "has_workflows",
+)
+_FLEET_LIST_FIELDS = (
+    "allowed_base_branches",
+    "required_checks",
+    "superseded_checks",
+    "review_gated_checks",
+    "owners",
+    "ci_checks",
+    "workflow_jobs",
+)
 _AUTO_COLLECTION_KEYS = (
     "entries",
     "operations",
@@ -659,14 +683,305 @@ def _adapt_generic_entries(
         for k in _GENERIC_SCALAR_FIELDS:
             if k in item and isinstance(item[k], str):
                 cand[k] = item[k]
+        if fields.get("PRESERVE_FLEET_FIELDS") is True:
+            for k in _FLEET_SCALAR_FIELDS:
+                if k in item and isinstance(item[k], str):
+                    cand[k] = item[k]
+            for k in _FLEET_BOOL_FIELDS:
+                if k in item and isinstance(item[k], bool):
+                    cand[k] = item[k]
+            for k in _FLEET_LIST_FIELDS:
+                if k in item and isinstance(item[k], list):
+                    cand[k] = [str(v) for v in item[k] if isinstance(v, (str, int, float))]
         entries.append(cand)
     return entries
+
+
+_WF_JOB_KEY_RE = re.compile(r"^  ([A-Za-z0-9][A-Za-z0-9_-]*):\s*(?:#.*)?$")
+_WF_JOB_NAME_RE = re.compile(r"^    name:\s*(.+?)\s*$")
+_WF_TOP_LEVEL_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*:")
+_REPO_SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,38})/[A-Za-z0-9_.-]{1,100}$")
+_CI_DECL_PATHS = (Path(".governance/required-checks.json"), Path("governance/required-checks.json"))
+
+
+def _extract_workflow_pr_checks(text: str, ignore_checks: frozenset[str]) -> list[str]:
+    """Return job display names from a pull_request-triggered GitHub Actions workflow."""
+    lines = text.splitlines()
+    in_on = has_pr = False
+    for line in lines:
+        if line.strip() and not line.lstrip().startswith("#"):
+            if not line.startswith(" "):
+                in_on = line.startswith("on:")
+            if (in_on or line.startswith("on:")) and "pull_request" in line:
+                has_pr = True
+    if not has_pr:
+        return []
+    in_jobs, jobs, cur_job, cur_name = False, [], None, None
+    for line in lines:
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if _WF_TOP_LEVEL_RE.match(line):
+            if in_jobs and cur_job is not None:
+                jobs.append(cur_name or cur_job)
+                cur_job = cur_name = None
+            in_jobs = line.startswith("jobs:")
+            continue
+        if not in_jobs:
+            continue
+        jm = _WF_JOB_KEY_RE.match(line)
+        if jm:
+            if cur_job is not None:
+                jobs.append(cur_name or cur_job)
+            cur_job, cur_name = jm.group(1), None
+            continue
+        nm = _WF_JOB_NAME_RE.match(line)
+        if nm and cur_job is not None and cur_name is None:
+            cand = nm.group(1).strip().strip('"').strip("'").split(" #", 1)[0].strip()
+            if "${{" not in cand:
+                cur_name = cand
+    if in_jobs and cur_job is not None:
+        jobs.append(cur_name or cur_job)
+    return [j for j in jobs if j and j not in ignore_checks]
+
+
+def _load_onedev_coverage(
+    onedev_cfg_rel: str | None, root: Path
+) -> tuple[set[str], set[str], str | None, str | None]:
+    if not onedev_cfg_rel:
+        return set(), set(), None, None
+    root_resolved = root.resolve()
+    cfg_path = (root / onedev_cfg_rel).resolve()
+    if not cfg_path.is_relative_to(root_resolved):
+        raise RegistryError("REG-SEC-001", f"ONEDEV_CONFIG escapes root: {onedev_cfg_rel}")
+    raw_cfg = root / _strip_dot_slash(onedev_cfg_rel)
+    if _is_symlink_path(raw_cfg, root):
+        raise RegistryError("REG-SEC-001", f"symlinked ONEDEV_CONFIG is forbidden: {onedev_cfg_rel}")
+    if not raw_cfg.is_file():
+        return set(), set(), None, None
+    raw_bytes = raw_cfg.read_bytes()
+    rel = raw_cfg.relative_to(root).as_posix()
+    try:
+        doc = tomllib.loads(raw_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+        raise RegistryError("REG-SPEC-002", f"invalid TOML in ONEDEV_CONFIG {onedev_cfg_rel}: {exc}") from exc
+    pr = doc.get("pull_request_verification") if isinstance(doc, dict) else {}
+    if not isinstance(pr, dict):
+        pr = {}
+    repos: set[str] = set()
+    owners: set[str] = set()
+    for row in pr.get("repositories") or ():
+        if isinstance(row, dict) and isinstance(row.get("full_name"), str):
+            repos.add(row["full_name"].strip().lower())
+    for row in pr.get("accounts") or ():
+        if isinstance(row, dict) and isinstance(row.get("owner"), str):
+            owners.add(row["owner"].strip().lower())
+    for row in pr.get("account_groups") or ():
+        if isinstance(row, dict):
+            for owner in row.get("owners") or ():
+                if isinstance(owner, str) and owner.strip():
+                    owners.add(owner.strip().lower())
+    return repos, owners, rel, sha256_bytes(raw_bytes)
+
+
+def _discover_workspace_ci_repos(
+    source: dict[str, Any], root: Path, fields: dict[str, Any]
+) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    roots = fields.get("ROOTS") or ["."]
+    if isinstance(roots, str):
+        roots = [roots]
+    excludes = fields.get("EXCLUDE") or ["**/.git/**", "**/.worktrees/**", "**/.venv/**", "**/node_modules/**"]
+    if isinstance(excludes, str):
+        excludes = [excludes]
+    owner_filter = {
+        str(o).strip().lower() for o in (fields.get("OWNERS") or []) if str(o).strip()
+    }
+    ignore_checks = frozenset(
+        str(c).strip() for c in (fields.get("IGNORE_CHECKS") or []) if str(c).strip()
+    )
+    require_git = fields.get("REQUIRE_GIT", True) is not False
+    onedev_cfg_val = str(fields.get("ONEDEV_CONFIG") or "").strip() or None
+    onedev_repos, onedev_owners, onedev_rel, onedev_sha = _load_onedev_coverage(onedev_cfg_val, root)
+
+    root_resolved = root.resolve()
+    source_digests: dict[str, str] = {}
+    if onedev_rel and onedev_sha:
+        source_digests[onedev_rel] = onedev_sha
+
+    candidates: list[dict[str, Any]] = []
+    seen_slugs: set[str] = set()
+
+    for raw_base in roots:
+        base_rel = _strip_dot_slash(str(raw_base))
+        base_dir = root if base_rel in ("", ".") else (root / base_rel)
+        if not base_dir.resolve().is_relative_to(root_resolved):
+            raise RegistryError("REG-SEC-001", f"workspace-ci root escapes root: {raw_base}")
+        if _is_symlink_path(base_dir, root) or not base_dir.is_dir():
+            continue
+        for owner_dir in sorted(base_dir.iterdir(), key=lambda p: p.name):
+            if owner_dir.name.startswith("."):
+                continue
+            owner_name = owner_dir.name.lower()
+            if owner_filter and owner_name not in owner_filter:
+                continue
+            if owner_dir.is_symlink():
+                continue
+            if not owner_dir.is_dir():
+                continue
+            for repo_dir in sorted(owner_dir.iterdir(), key=lambda p: p.name):
+                if repo_dir.name.startswith("."):
+                    continue
+                slug = f"{owner_name}/{repo_dir.name.lower()}"
+                if not _REPO_SLUG_RE.fullmatch(slug) or slug in seen_slugs:
+                    continue
+                try:
+                    rel_repo = repo_dir.relative_to(root).as_posix()
+                except ValueError:
+                    rel_repo = repo_dir.name
+                if _matches_any(rel_repo, list(excludes)):
+                    continue
+                if repo_dir.is_symlink():
+                    seen_slugs.add(slug)
+                    source_digests[f"repo:{slug}"] = "sha256:" + ("0" * 64)
+                    candidates.append(
+                        {
+                            "id": slug,
+                            "uri": f"fleet-policy://{slug}",
+                            "repository": slug,
+                            "owner": owner_name,
+                            "name": slug,
+                            "source_id": source["id"],
+                            "source_kind": source["kind"],
+                            "source_path": rel_repo,
+                            "content_sha256": "sha256:" + ("0" * 64),
+                            "has_secret_literal": False,
+                            "is_symlink": True,
+                            "effects": ["unknown"],
+                        }
+                    )
+                    continue
+                has_git = (repo_dir / ".git").exists()
+                has_ci_marker = (
+                    any((repo_dir / rel_decl).is_file() for rel_decl in _CI_DECL_PATHS)
+                    or (repo_dir / ".github" / "workflows").is_dir()
+                )
+                if not repo_dir.is_dir() or (require_git and not has_git) or (not require_git and not has_git and not has_ci_marker):
+                    continue
+
+                seen_slugs.add(slug)
+                ci_file_digests: dict[str, str] = {}
+                ci_checks: list[str] = []
+                workflow_jobs: list[str] = []
+                has_secret = False
+                has_symlink = False
+
+                for rel_decl in _CI_DECL_PATHS:
+                    decl_path = repo_dir / rel_decl
+                    if _is_symlink_path(decl_path, repo_dir):
+                        has_symlink = True
+                        break
+                    if decl_path.is_file():
+                        raw_bytes = decl_path.read_bytes()
+                        file_rel = decl_path.relative_to(root).as_posix()
+                        file_sha = sha256_bytes(raw_bytes)
+                        ci_file_digests[rel_decl.as_posix()] = file_sha
+                        source_digests[file_rel] = file_sha
+                        text = raw_bytes.decode("utf-8", errors="ignore")
+                        if has_secret_literal(text):
+                            has_secret = True
+                        try:
+                            doc = json.loads(text)
+                        except json.JSONDecodeError:
+                            doc = None
+                        if isinstance(doc, dict):
+                            ignored = set(doc.get("circularGovernanceChecksIgnoredByValidator") or ()) | set(ignore_checks)
+                            names = doc.get("requiredCheckNames") or [
+                                item.get("name") for item in (doc.get("requiredChecks") or []) if isinstance(item, dict)
+                            ]
+                            for name in names or ():
+                                if isinstance(name, str) and name.strip() and name.strip() not in ignored and name.strip() not in ci_checks:
+                                    ci_checks.append(name.strip())
+                        break
+
+                wf_dir = repo_dir / ".github" / "workflows"
+                if _is_symlink_path(wf_dir, repo_dir):
+                    has_symlink = True
+                elif wf_dir.is_dir():
+                    for wf in sorted(list(wf_dir.glob("*.yml")) + list(wf_dir.glob("*.yaml"))):
+                        if wf.is_symlink():
+                            has_symlink = True
+                            continue
+                        if not wf.is_file():
+                            continue
+                        raw_bytes = wf.read_bytes()
+                        file_rel = wf.relative_to(root).as_posix()
+                        file_sha = sha256_bytes(raw_bytes)
+                        ci_file_digests[wf.relative_to(repo_dir).as_posix()] = file_sha
+                        source_digests[file_rel] = file_sha
+                        text = raw_bytes.decode("utf-8", errors="ignore")
+                        if has_secret_literal(text):
+                            has_secret = True
+                        for job in _extract_workflow_pr_checks(text, ignore_checks):
+                            if job not in workflow_jobs:
+                                workflow_jobs.append(job)
+
+                ci_digest = sha256_bytes(
+                    json.dumps(ci_file_digests, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+                )
+                source_digests[f"repo:{slug}"] = ci_digest
+                has_onedev = slug in onedev_repos or owner_name in onedev_owners
+                candidates.append(
+                    {
+                        "id": slug,
+                        "uri": f"fleet-policy://{slug}",
+                        "repository": slug,
+                        "owner": owner_name,
+                        "name": slug,
+                        "source_id": source["id"],
+                        "source_kind": source["kind"],
+                        "source_path": rel_repo,
+                        "content_sha256": ci_digest,
+                        "ci_digest": ci_digest,
+                        "ci_checks": ci_checks,
+                        "workflow_jobs": workflow_jobs,
+                        "has_ci": bool(ci_checks),
+                        "has_workflows": bool(workflow_jobs),
+                        "has_onedev": has_onedev,
+                        "has_secret_literal": has_secret,
+                        "is_symlink": has_symlink,
+                        "effects": ["read"],
+                    }
+                )
+
+    return candidates, source_digests
+
+
+def collect_source_digests(spec: dict[str, Any], root: Path) -> tuple[list[dict[str, str]], str]:
+    """Collect sorted canonical SHA-256 digests across all SOURCE inputs for freshness checks."""
+    all_digests: dict[str, str] = {}
+    for source in spec.get("sources", []):
+        fields = {f["name"]: f["value"] for f in source.get("fields", [])}
+        adapter = str(source.get("adapter") or "")
+        if adapter.startswith("workspace-ci"):
+            _, ws_digests = _discover_workspace_ci_repos(source, root, fields)
+            all_digests.update(ws_digests)
+        else:
+            for path, rel, is_link in _resolve_source_files(root, fields):
+                if is_link:
+                    all_digests[rel] = "sha256:" + ("0" * 64)
+                else:
+                    all_digests[rel] = sha256_bytes(path.read_bytes())
+    digest_list = [{"path": k, "sha256": v} for k, v in sorted(all_digests.items())]
+    fp = sha256_bytes(json.dumps(digest_list, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+    return digest_list, fp
 
 
 def load_source_candidates(source: dict[str, Any], root: Path) -> list[dict[str, Any]]:
     fields = {f["name"]: f["value"] for f in source["fields"]}
     adapter = source["adapter"]
-    candidates: list[dict[str, Any]] = []
+    if adapter.startswith("workspace-ci"):
+        candidates, _ = _discover_workspace_ci_repos(source, root, fields)
+        return candidates
+    candidates = []
     for path, rel, is_link in _resolve_source_files(root, fields):
         if is_link:
             candidates.append(
@@ -708,6 +1023,8 @@ def load_source_candidates(source: dict[str, Any], root: Path) -> list[dict[str,
             candidates.extend(_adapt_poa_catalog(source, rel, raw, doc))
         elif adapter.startswith("json-entries"):
             candidates.extend(_adapt_generic_entries(source, rel, raw, doc, fields))
+        elif adapter.startswith("workspace-ci"):
+            continue
         else:
             raise RegistryError("REG-SPEC-002", f"unsupported adapter {adapter!r} in SOURCE {source['id']}")
     return candidates

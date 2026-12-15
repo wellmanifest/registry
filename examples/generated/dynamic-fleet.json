@@ -1,0 +1,87 @@
+{
+  "authority": "catalog_only_no_execution_grant",
+  "entries": [
+    {
+      "allowed_base_branches": [
+        "main"
+      ],
+      "ci_checks": [
+        "governance / enforce",
+        "governance / remote lifecycle"
+      ],
+      "ci_digest": "sha256:1416f75875329b67af5961129490ab2db2de33c16296e327ca596c598cb39392",
+      "content_sha256": "sha256:1416f75875329b67af5961129490ab2db2de33c16296e327ca596c598cb39392",
+      "effects": [
+        "read"
+      ],
+      "has_ci": true,
+      "has_onedev": true,
+      "has_workflows": false,
+      "id": "semcod/gitev",
+      "include_forks": false,
+      "name": "semcod/gitev",
+      "owner": "semcod",
+      "policy_source": "dynamic-onedev-account",
+      "profile": "ONEDEV_LOCAL",
+      "repository": "semcod/gitev",
+      "required_checks": [
+        "onedev/local-verify"
+      ],
+      "scheduled_scan": true,
+      "source_id": "WORKSPACE_REPOS",
+      "source_kind": "fleet-policy",
+      "source_path": "fixtures/fleet-workspace/semcod/gitev",
+      "tags": [
+        "lane:onedev"
+      ],
+      "uri": "fleet-policy://semcod/gitev",
+      "workflow_jobs": []
+    },
+    {
+      "allowed_base_branches": [
+        "main"
+      ],
+      "ci_checks": [
+        "governance / enforce",
+        "governance / remote lifecycle"
+      ],
+      "ci_digest": "sha256:167ba38c94bd769cb6855d08e36ad9068abeb563f255f885c5f32fa1febe35c6",
+      "content_sha256": "sha256:167ba38c94bd769cb6855d08e36ad9068abeb563f255f885c5f32fa1febe35c6",
+      "effects": [
+        "read"
+      ],
+      "has_ci": true,
+      "has_onedev": false,
+      "has_workflows": false,
+      "id": "wellmanifest/sample",
+      "include_forks": false,
+      "name": "wellmanifest/sample",
+      "owner": "wellmanifest",
+      "policy_source": "dynamic-hosted-ci",
+      "profile": "HOSTED_GOV",
+      "repository": "wellmanifest/sample",
+      "required_checks": [
+        "governance / enforce",
+        "governance / remote lifecycle"
+      ],
+      "scheduled_scan": true,
+      "source_id": "WORKSPACE_REPOS",
+      "source_kind": "fleet-policy",
+      "source_path": "fixtures/fleet-workspace/wellmanifest/sample",
+      "tags": [
+        "lane:hosted"
+      ],
+      "uri": "fleet-policy://wellmanifest/sample",
+      "workflow_jobs": []
+    }
+  ],
+  "entry_count": 2,
+  "generated_by": "wellmanifest-registry/0.1.0",
+  "grants_execution_authority": false,
+  "projection_id": "FLEET_POLICY_V1",
+  "schema": "wellmanifest.registry/projection/v1",
+  "source_dsl": "dynamic-fleet.registry.policy",
+  "spec_sha256": "sha256:d080e90cf8759a40d626edd0fa1537e985d01b759281b5ff2e8c931ab1b620ca",
+  "target_schema": "wellmanifest.registry/fleet-policy/v1",
+  "ttl": "PT1H"
+}

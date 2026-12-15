@@ -1,0 +1,4 @@
+# wellmanifest.registry/toon@1 projection=FLEET_POLICY_V1 schema=wellmanifest.registry/fleet-policy/v1
+entries[2]{id,uri,source_kind,effects}:
+  semcod/gitev,fleet-policy://semcod/gitev,fleet-policy,read
+  wellmanifest/sample,fleet-policy://wellmanifest/sample,fleet-policy,read

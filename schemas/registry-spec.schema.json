@@ -101,6 +101,56 @@
         }
       }
     },
+    "profiles": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "fields"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "value_type", "value"],
+              "properties": {
+                "name": {"type": "string", "minLength": 1},
+                "value_type": {"type": ["string", "null"]},
+                "value": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "defaults": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "fields"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "value_type", "value"],
+              "properties": {
+                "name": {"type": "string", "minLength": 1},
+                "value_type": {"type": ["string", "null"]},
+                "value": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "rules": {
       "type": "array",
       "maxItems": 4096,

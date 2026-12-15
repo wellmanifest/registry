@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+- Activate `PROFILE` and `DEFAULTS` blocks plus `DO APPLY_PROFILE` execution, `DO SET` propagation into `entry`, and action-level `WHEN` guards in `parser.py` / `evaluator.py`.
+- Add `workspace-ci@v1` adapter and `collect_source_digests()` in `adapters.py` to dynamically discover `<owner>/<repo>` git checkouts, `.governance/required-checks.json`, `.github/workflows/*.yml`, and OneDev `repositories.toml` coverage without hardcoded repo lists.
+- Record `sourceFingerprint` and closed-object `sourceDigests` in `.meta.json` sidecars for tracked/dynamic projections (`REFRESH = "on-source-change"` / `workspace-ci@v1`), using atomic writes (`os.replace`) while keeping non-tracked `0.1.x`/`0.2.0` sidecars byte-identical.
+- Add live `resolve_projection()` / `resolve_projection_report()` + `resolve` CLI subcommand and `--check-sources` / `--check-ttl` verification in Python (`runtime.py`) and Node ESM (`js/registry-reader.mjs`).
+- Harden `standard/registry_check.py` (symlink rejection across spec/projection/sidecar/extraArtifacts/sourceDigests, `semanticSha256` & `entryCount` drift detection, `sourceFingerprint`/`sourceDigests` parity, continuous `*.rules.dsl` security scan, and updated `_self_test()`).
+
 ## 0.2.0
 - Add fail-closed Phase 2 runtime readers (`wellmanifest_registry.load_projection` / `verify_projection` in `src/wellmanifest_registry/runtime.py` and Node ESM `js/registry-reader.mjs`) verifying raw+semantic SHA-256, spec SHA-256, `extraArtifacts`, authority flags, and symlinks.
 - Add `verify` and `read` subcommands to `wellmanifest-registry` CLI and publish `docs/PHASE2_CUTOVER.md` (`PLF-35627`).

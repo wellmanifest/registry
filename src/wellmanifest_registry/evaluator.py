@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from fnmatch import fnmatch
 from typing import Any
 
@@ -39,6 +40,24 @@ PROJECTION_ALLOWED_FIELDS = frozenset(
         "content_sha256",
         "effects",
         "recorded",
+        "owner",
+        "owners",
+        "profile",
+        "allowed_base_branches",
+        "required_checks",
+        "scheduled_scan",
+        "superseded_checks",
+        "review_gated_checks",
+        "merge_method",
+        "include_forks",
+        "respect_repository_scan",
+        "ci_checks",
+        "workflow_jobs",
+        "has_onedev",
+        "has_ci",
+        "has_workflows",
+        "ci_digest",
+        "policy_source",
     }
 )
 
@@ -206,6 +225,14 @@ def evaluate_spec(
     bindings = {b["name"]: b["value"] for b in spec["bindings"]}
     sources_map = {s["id"]: s for s in spec["sources"]}
     projections_map = {p["id"]: p for p in spec["projections"]}
+    profiles_map: dict[str, dict[str, Any]] = {
+        p["id"]: {f["name"].lower(): deepcopy(f["value"]) for f in p.get("fields", [])}
+        for p in spec.get("profiles", [])
+    }
+    defaults_map: dict[str, Any] = {}
+    for blk in spec.get("defaults", []):
+        for f in blk.get("fields", []):
+            defaults_map[f["name"].lower()] = deepcopy(f["value"])
     projection_entries: dict[str, list[dict[str, Any]]] = {pid: [] for pid in projections_map}
     explain_log: list[dict[str, Any]] = []
 
@@ -213,6 +240,8 @@ def evaluate_spec(
         source = sources_map[src_id]
         for raw_cand in candidates:
             entry = dict(raw_cand)
+            for dk, dv in defaults_map.items():
+                entry.setdefault(dk, deepcopy(dv))
             ctx = {
                 "bindings": bindings,
                 "source": source,
@@ -234,12 +263,26 @@ def evaluate_spec(
                 matched_rules.append(rule["id"])
                 rule_rejected = False
                 for action in rule["actions"]:
+                    if action.get("guard") is not None and not bool(eval_expr(action["guard"], ctx)):
+                        continue
                     opcode = action["opcode"]
                     named = extract_named_args(action)
                     if opcode == "NORMALIZE_EFFECTS":
                         default = str(named.get("DEFAULT", {}).get("value", "unknown") if isinstance(named.get("DEFAULT"), dict) else "unknown")
                         if not entry.get("effects"):
                             entry["effects"] = [default]
+                    elif opcode == "APPLY_PROFILE":
+                        tnode = named.get("PROFILE") if named else action.get("payload")
+                        pid_name = str(
+                            tnode["name"]
+                            if isinstance(tnode, dict) and tnode.get("node") == "symbol"
+                            else eval_expr(tnode, ctx)
+                        )
+                        if pid_name not in profiles_map:
+                            raise RegistryError("REG-SPEC-002", f"unknown profile {pid_name!r}")
+                        for pk, pv in profiles_map[pid_name].items():
+                            entry[pk] = deepcopy(pv)
+                        entry["profile"] = pid_name
                     elif opcode == "REQUIRE":
                         if named:
                             for k, vnode in named.items():
@@ -248,13 +291,24 @@ def evaluate_spec(
                         elif action["payload"] is not None:
                             if not bool(eval_expr(action["payload"], ctx)):
                                 rule_rejected = True
-                    elif opcode in {"RECORD", "SET"}:
+                    elif opcode == "RECORD":
                         if named:
                             for k, vnode in named.items():
                                 val = eval_expr(vnode, ctx)
                                 recorded[k.lower()] = val
                                 if k.lower() == "reason":
                                     reasons.append(str(val))
+                    elif opcode == "SET":
+                        if named:
+                            for k, vnode in named.items():
+                                kl = k.lower()
+                                val = eval_expr(vnode, ctx)
+                                entry[kl] = val
+                                if kl == "reason":
+                                    reasons.append(str(val))
+                                    recorded[kl] = val
+                                elif kl not in PROJECTION_ALLOWED_FIELDS:
+                                    recorded[kl] = val
                     elif opcode == "INCLUDE":
                         target = named.get("TARGET")
                         if target is not None:

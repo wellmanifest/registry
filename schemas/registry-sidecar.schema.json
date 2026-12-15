@@ -50,6 +50,19 @@
           "artifactSha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
         }
       }
+    },
+    "sourceFingerprint": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "sourceDigests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "sha256"],
+        "properties": {
+          "path": {"type": "string", "minLength": 1},
+          "sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+        }
+      }
     }
   }
 }

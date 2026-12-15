@@ -48,6 +48,11 @@ def _sha256_bytes(raw: bytes) -> str:
     return "sha256:" + hashlib.sha256(raw).hexdigest()
 
 
+def _semantic_sha256(obj: Any) -> str:
+    canonical = json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return _sha256_bytes(canonical)
+
+
 def _strip_comment(line: str) -> str:
     quoted = False
     escaped = False
@@ -182,6 +187,16 @@ def find_registry_specs(root: Path) -> list[Path]:
 def check_spec_and_projections(spec_path: Path, root: Path) -> list[dict[str, str]]:
     findings: list[dict[str, str]] = []
     rel_spec = spec_path.relative_to(root).as_posix() if spec_path.is_relative_to(root) else str(spec_path)
+    if spec_path.is_symlink():
+        findings.append(
+            {
+                "code": "REG-SEC-001",
+                "message": f"{rel_spec}: symlinked registry policy is forbidden.",
+                "path": rel_spec,
+                "remediation": f"Replace symlink {rel_spec} with a regular file.",
+            }
+        )
+        return findings
     try:
         summary = parse_registry_spec_summary(spec_path.read_text(encoding="utf-8"))
     except RegistryCheckError as err:
@@ -195,12 +210,25 @@ def check_spec_and_projections(spec_path: Path, root: Path) -> list[dict[str, st
         )
         return findings
 
+    root_resolved = root.resolve()
     spec_sha = summary["spec_sha256"]
     base_root = spec_path.parent if (spec_path.parent / summary["projections"][0]["output"]).exists() else root
     for proj in summary["projections"]:
         out_rel = proj["output"]
-        out_path = (base_root / out_rel).resolve()
-        if not out_path.is_relative_to(root.resolve()):
+        raw_out = base_root / out_rel
+        raw_meta = base_root / (out_rel + ".meta.json")
+        if raw_out.is_symlink() or raw_meta.is_symlink():
+            findings.append(
+                {
+                    "code": "REG-SEC-001",
+                    "message": f"{out_rel}: symlinked projection or sidecar is forbidden.",
+                    "path": out_rel,
+                    "remediation": f"Remove symlink and regenerate {out_rel} from {rel_spec}.",
+                }
+            )
+            continue
+        out_path = raw_out.resolve()
+        if not out_path.is_relative_to(root_resolved):
             findings.append(
                 {
                     "code": "REG-SEC-001",
@@ -210,7 +238,17 @@ def check_spec_and_projections(spec_path: Path, root: Path) -> list[dict[str, st
                 }
             )
             continue
-        meta_path = (base_root / (out_rel + ".meta.json")).resolve()
+        meta_path = raw_meta.resolve()
+        if not meta_path.is_relative_to(root_resolved):
+            findings.append(
+                {
+                    "code": "REG-SEC-001",
+                    "message": f"{out_rel}.meta.json escapes repository root.",
+                    "path": out_rel + ".meta.json",
+                    "remediation": "Keep sidecar inside the owning repository.",
+                }
+            )
+            continue
         if not out_path.is_file() or not meta_path.is_file():
             findings.append(
                 {
@@ -259,6 +297,38 @@ def check_spec_and_projections(spec_path: Path, root: Path) -> list[dict[str, st
             )
             continue
 
+        entries = proj_doc.get("entries")
+        if not isinstance(entries, list):
+            findings.append(
+                {
+                    "code": "REG-SPEC-002",
+                    "message": f"{out_rel}: projection entries must be a list.",
+                    "path": out_rel,
+                    "remediation": f"Regenerate {out_rel} from {rel_spec}.",
+                }
+            )
+            continue
+
+        if proj_doc.get("entry_count") != len(entries) or meta_doc.get("entryCount") != len(entries):
+            findings.append(
+                {
+                    "code": "REG-DRIFT-001",
+                    "message": f"{out_rel}: entryCount mismatch between projection and sidecar.",
+                    "path": out_rel,
+                    "remediation": f"Regenerate {out_rel} from {rel_spec}.",
+                }
+            )
+
+        if meta_doc.get("semanticSha256") != _semantic_sha256(proj_doc):
+            findings.append(
+                {
+                    "code": "REG-DRIFT-001",
+                    "message": f"{out_rel}: semanticSha256 mismatch with sidecar.",
+                    "path": out_rel,
+                    "remediation": f"Regenerate {out_rel} from {rel_spec}.",
+                }
+            )
+
         if meta_doc.get("specSha256") != spec_sha or meta_doc.get("artifactSha256") != actual_sha:
             findings.append(
                 {
@@ -270,7 +340,28 @@ def check_spec_and_projections(spec_path: Path, root: Path) -> list[dict[str, st
             )
 
         for extra in meta_doc.get("extraArtifacts", []):
-            epath = (base_root / str(extra.get("path", ""))).resolve()
+            raw_epath = base_root / str(extra.get("path", ""))
+            if raw_epath.is_symlink():
+                findings.append(
+                    {
+                        "code": "REG-SEC-001",
+                        "message": f"{extra.get('path')}: symlinked extra artifact is forbidden.",
+                        "path": str(extra.get("path", out_rel)),
+                        "remediation": f"Rebuild artifacts from {rel_spec}.",
+                    }
+                )
+                continue
+            epath = raw_epath.resolve()
+            if not epath.is_relative_to(root_resolved):
+                findings.append(
+                    {
+                        "code": "REG-SEC-001",
+                        "message": f"{extra.get('path')}: extra artifact escapes repository root.",
+                        "path": str(extra.get("path", out_rel)),
+                        "remediation": f"Rebuild artifacts from {rel_spec}.",
+                    }
+                )
+                continue
             if not epath.is_file() or _sha256_bytes(epath.read_bytes()) != extra.get("artifactSha256"):
                 findings.append(
                     {
@@ -280,25 +371,85 @@ def check_spec_and_projections(spec_path: Path, root: Path) -> list[dict[str, st
                         "remediation": f"Rebuild artifacts from {rel_spec}.",
                     }
                 )
+
+        if "sourceDigests" in meta_doc or "sourceFingerprint" in meta_doc:
+            s_digests = meta_doc.get("sourceDigests")
+            s_fp = meta_doc.get("sourceFingerprint")
+            if not isinstance(s_digests, list) or not isinstance(s_fp, str) or _semantic_sha256(s_digests) != s_fp:
+                findings.append(
+                    {
+                        "code": "REG-DRIFT-001",
+                        "message": f"{out_rel}: sourceFingerprint or sourceDigests drifted.",
+                        "path": out_rel + ".meta.json",
+                        "remediation": f"Rebuild {out_rel} from {rel_spec}.",
+                    }
+                )
+            else:
+                for item in s_digests:
+                    if not isinstance(item, dict) or not item.get("path") or not item.get("sha256"):
+                        findings.append(
+                            {
+                                "code": "REG-DRIFT-001",
+                                "message": f"{out_rel}: invalid sourceDigests item.",
+                                "path": out_rel + ".meta.json",
+                                "remediation": f"Rebuild {out_rel} from {rel_spec}.",
+                            }
+                        )
+                        continue
+                    srel = str(item["path"])
+                    if srel.startswith("repo:"):
+                        continue
+                    raw_spath = base_root / srel
+                    if raw_spath.is_symlink():
+                        findings.append(
+                            {
+                                "code": "REG-SEC-001",
+                                "message": f"{srel}: symlinked tracked source is forbidden.",
+                                "path": srel,
+                                "remediation": f"Replace symlink {srel} with a regular file.",
+                            }
+                        )
+                        continue
+                    spath = raw_spath.resolve()
+                    if not spath.is_relative_to(root_resolved):
+                        findings.append(
+                            {
+                                "code": "REG-SEC-001",
+                                "message": f"{srel}: tracked source escapes repository root.",
+                                "path": srel,
+                                "remediation": f"Keep all source paths inside {rel_spec} root.",
+                            }
+                        )
+                        continue
+                    if not spath.is_file() or _sha256_bytes(spath.read_bytes()) != item["sha256"]:
+                        findings.append(
+                            {
+                                "code": "REG-DRIFT-001",
+                                "message": f"{srel}: tracked source changed since {out_rel} build.",
+                                "path": out_rel,
+                                "remediation": f"Rebuild {out_rel} from {rel_spec}.",
+                            }
+                        )
     return findings
 
 
 def check_repository(root: Path, *, require_present: bool = False) -> list[dict[str, str]]:
     specs = find_registry_specs(root)
     findings: list[dict[str, str]] = []
+    # Always validate legacy *.rules.dsl security hygiene when present
+    for rpath in _walk_files(root):
+        if not rpath.name.endswith(".rules.dsl"):
+            continue
+        rel_parts = rpath.relative_to(root).parts
+        if any(p.startswith(".") for p in rel_parts[:-1]):
+            continue
+        try:
+            _scan_dsl_security(rpath.read_text(encoding="utf-8"))
+        except RegistryCheckError as err:
+            rel = rpath.relative_to(root).as_posix()
+            findings.append({"code": err.code, "message": f"{rel}: {err}", "path": rel, "remediation": f"Fix {rel}."})
+
     if not specs:
-        # Also validate legacy *.rules.dsl security hygiene when present
-        for rpath in _walk_files(root):
-            if not rpath.name.endswith(".rules.dsl"):
-                continue
-            rel_parts = rpath.relative_to(root).parts
-            if any(p.startswith(".") for p in rel_parts[:-1]):
-                continue
-            try:
-                _scan_dsl_security(rpath.read_text(encoding="utf-8"))
-            except RegistryCheckError as err:
-                rel = rpath.relative_to(root).as_posix()
-                findings.append({"code": err.code, "message": f"{rel}: {err}", "path": rel, "remediation": f"Fix {rel}."})
         if require_present:
             findings.append(
                 {
@@ -327,55 +478,58 @@ def _self_test() -> int:
         spec_path.write_text(spec_text, encoding="utf-8")
         proj_path = root / "generated/p1.json"
         proj_path.parent.mkdir(parents=True, exist_ok=True)
-        proj_bytes = (
-            json.dumps(
-                {
-                    "schema": "wellmanifest.registry/projection/v1",
-                    "projection_id": "P1",
-                    "target_schema": "wellmanifest.mcp/registry/v1",
-                    "authority": "catalog_only_no_execution_grant",
-                    "grants_execution_authority": False,
-                    "source_dsl": "test.registry.policy",
-                    "spec_sha256": _sha256_bytes(spec_text.encode("utf-8")),
-                    "generated_by": "wellmanifest-registry/0.1.0",
-                    "ttl": None,
-                    "entry_count": 0,
-                    "entries": [],
-                },
-                indent=2,
-                sort_keys=True,
-            )
-            + "\n"
-        ).encode("utf-8")
+        proj_doc = {
+            "schema": "wellmanifest.registry/projection/v1",
+            "projection_id": "P1",
+            "target_schema": "wellmanifest.mcp/registry/v1",
+            "authority": "catalog_only_no_execution_grant",
+            "grants_execution_authority": False,
+            "source_dsl": "test.registry.policy",
+            "spec_sha256": _sha256_bytes(spec_text.encode("utf-8")),
+            "generated_by": "wellmanifest-registry/0.1.0",
+            "ttl": None,
+            "entry_count": 0,
+            "entries": [],
+        }
+        proj_bytes = (json.dumps(proj_doc, indent=2, sort_keys=True) + "\n").encode("utf-8")
         proj_path.write_bytes(proj_bytes)
         meta_path = root / "generated/p1.json.meta.json"
-        meta_path.write_text(
-            json.dumps(
-                {
-                    "schema": "wellmanifest.registry/sidecar/v1",
-                    "projectionId": "P1",
-                    "source": "test.registry.policy",
-                    "target": "generated/p1.json",
-                    "targetFormat": "repo-json@1",
-                    "targetSchema": "wellmanifest.mcp/registry/v1",
-                    "generator": {"name": "wellmanifest-registry", "version": "0.1.0"},
-                    "specSha256": _sha256_bytes(spec_text.encode("utf-8")),
-                    "semanticSha256": _sha256_bytes(proj_bytes),
-                    "artifactSha256": _sha256_bytes(proj_bytes),
-                    "entryCount": 0,
-                },
-                indent=2,
-                sort_keys=True,
-            )
-            + "\n",
-            encoding="utf-8",
-        )
+        meta_doc = {
+            "schema": "wellmanifest.registry/sidecar/v1",
+            "projectionId": "P1",
+            "source": "test.registry.policy",
+            "target": "generated/p1.json",
+            "targetFormat": "repo-json@1",
+            "targetSchema": "wellmanifest.mcp/registry/v1",
+            "generator": {"name": "wellmanifest-registry", "version": "0.1.0"},
+            "specSha256": _sha256_bytes(spec_text.encode("utf-8")),
+            "semanticSha256": _semantic_sha256(proj_doc),
+            "artifactSha256": _sha256_bytes(proj_bytes),
+            "entryCount": 0,
+        }
+        meta_path.write_text(json.dumps(meta_doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         assert check_repository(root, require_present=True) == []
 
-        # Tamper detection
+        # Tamper projection bytes -> REG-DRIFT-001
         proj_path.write_bytes(proj_bytes + b" ")
         drift = check_repository(root, require_present=True)
         assert any(f["code"] == "REG-DRIFT-001" for f in drift)
+        proj_path.write_bytes(proj_bytes)
+
+        # Semantic/entryCount mismatch -> REG-DRIFT-001
+        bad_meta = dict(meta_doc, semanticSha256="sha256:" + ("0" * 64), entryCount=1)
+        meta_path.write_text(json.dumps(bad_meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        sem_drift = check_repository(root, require_present=True)
+        assert any(f["code"] == "REG-DRIFT-001" for f in sem_drift)
+        meta_path.write_text(json.dumps(meta_doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+        # Symlinked projection -> REG-SEC-001
+        proj_path.unlink()
+        os.symlink(spec_path, proj_path)
+        sym = check_repository(root, require_present=True)
+        assert any(f["code"] == "REG-SEC-001" for f in sym)
+        proj_path.unlink()
+        proj_path.write_bytes(proj_bytes)
 
         # Secret rejection
         spec_path.write_text(spec_text + 'SECRET_TEST = "sk-1234567890abcdefghij"\n', encoding="utf-8")

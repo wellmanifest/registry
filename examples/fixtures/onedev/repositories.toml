@@ -1,0 +1,6 @@
+[pull_request_verification]
+enabled = true
+
+[[pull_request_verification.accounts]]
+owner = "semcod"
+timeout_seconds = 600

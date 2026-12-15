@@ -4,9 +4,31 @@
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { verifyProjection } from "./registry-check.mjs";
+
+const ISO_DURATION_RE =
+  /^P(?:([0-9]+)W|(?:([0-9]+)D)?(?:T(?:([0-9]+)H)?(?:([0-9]+)M)?(?:([0-9]+(?:\.[0-9]+)?)S)?)?)$/;
+
+function parseIsoDurationMs(ttl) {
+  const raw = String(ttl).trim();
+  const m = ISO_DURATION_RE.exec(raw);
+  if (
+    !m ||
+    (!m[1] && !m[2] && !m[3] && !m[4] && !m[5]) ||
+    (raw.includes("T") && !m[3] && !m[4] && !m[5])
+  ) {
+    throw new Error(`REG-SPEC-002: invalid ISO-8601 TTL duration: ${ttl}`);
+  }
+  const sec =
+    Number(m[1] || 0) * 7 * 86400 +
+    Number(m[2] || 0) * 86400 +
+    Number(m[3] || 0) * 3600 +
+    Number(m[4] || 0) * 60 +
+    Number(m[5] || 0);
+  return sec * 1000;
+}
 
 function sha256(buf) {
   return "sha256:" + createHash("sha256").update(buf).digest("hex");
@@ -67,6 +89,9 @@ export function verifyProjectionStrict(projectionPath, options = {}) {
     expectedTargetSchema = null,
     verifyExtraArtifacts = true,
     allowSymlinks = false,
+    checkSources = false,
+    checkTtl = false,
+    nowMs = Date.now(),
   } = options;
 
   const projAbs = resolve(projectionPath);
@@ -138,6 +163,48 @@ export function verifyProjectionStrict(projectionPath, options = {}) {
     }
   }
 
+  if (checkTtl && doc.ttl !== null && doc.ttl !== undefined) {
+    const ttlMs = parseIsoDurationMs(doc.ttl);
+    const ageMs = Number(nowMs) - statSync(projAbs).mtimeMs;
+    if (ageMs > ttlMs) {
+      throw new Error(`REG-DRIFT-001: projection TTL expired (${(ageMs / 1000).toFixed(1)}s > ${(ttlMs / 1000).toFixed(1)}s)`);
+    }
+  }
+
+  let verifiedSources = 0;
+  if (checkSources) {
+    if (!Array.isArray(meta.sourceDigests) || typeof meta.sourceFingerprint !== "string" || !meta.sourceFingerprint) {
+      throw new Error("REG-DRIFT-001: sidecar missing sourceDigests/sourceFingerprint for checkSources");
+    }
+    const actualFp = sha256(Buffer.from(canonicalJson(meta.sourceDigests), "utf8"));
+    if (actualFp !== meta.sourceFingerprint) {
+      throw new Error(`REG-DRIFT-001: sourceFingerprint mismatch (${actualFp} != ${meta.sourceFingerprint})`);
+    }
+    for (const item of meta.sourceDigests) {
+      if (!item || !item.path || !item.sha256) {
+        throw new Error("REG-DRIFT-001: invalid sourceDigests entry in sidecar");
+      }
+      const rel = String(item.path);
+      if (rel.startsWith("repo:")) {
+        verifiedSources += 1;
+        continue;
+      }
+      if (!baseRoot) {
+        throw new Error(`REG-DRIFT-001: root required to verify source path ${rel}`);
+      }
+      const srcAbs = resolveExtraPath(projAbs, rel, baseRoot);
+      assertNotSymlink(srcAbs, `source file ${rel}`, allowSymlinks);
+      if (!existsSync(srcAbs)) {
+        throw new Error(`REG-DRIFT-001: missing tracked source file: ${rel}`);
+      }
+      const srcSha = sha256(readFileSync(srcAbs));
+      if (srcSha !== item.sha256) {
+        throw new Error(`REG-DRIFT-001: source file changed since projection build: ${rel} (${srcSha} != ${item.sha256})`);
+      }
+      verifiedSources += 1;
+    }
+  }
+
   return {
     doc,
     meta,
@@ -149,6 +216,8 @@ export function verifyProjectionStrict(projectionPath, options = {}) {
       specSha256: meta.specSha256,
       semanticSha256: actualSemanticSha,
       verifiedExtraArtifacts: verifyExtraArtifacts ? extras.length : 0,
+      verifiedSources,
+      sourceFingerprint: meta.sourceFingerprint ?? null,
     },
   };
 }
