@@ -34,6 +34,9 @@ PYTHONPATH=src python3 -m wellmanifest_registry.cli build examples/ecosystem.reg
 # Fail-closed drift check (for CI / pre-commit / wellman check)
 PYTHONPATH=src python3 -m wellmanifest_registry.cli check examples/ecosystem.registry.policy --root examples
 
+# Live dynamic resolution (loads verified cache or recompiles on source/DSL/TTL drift)
+PYTHONPATH=src python3 -m wellmanifest_registry.cli resolve examples/dynamic-fleet.registry.policy --root examples
+
 # Standalone S1 conformance check
 python3 standard/registry_check.py --all
 
@@ -43,7 +46,7 @@ node js/registry-check.mjs examples/generated/poa-registry.json
 
 ## Documents
 
-- [`spec/REGISTRY_STANDARD.md`](spec/REGISTRY_STANDARD.md) — normative rules (`REG-SPEC-001..002`, `REG-SEC-001`, `REG-AUTH-001`, `REG-DET-001`, `REG-DRIFT-001`, `REG-DOM-001..004`)
+- [`spec/REGISTRY_STANDARD.md`](spec/REGISTRY_STANDARD.md) — normative rules (`REG-SPEC-001..002`, `REG-SEC-001`, `REG-AUTH-001`, `REG-DET-001`, `REG-DRIFT-001`, `REG-DOM-001..005`, `REG-DYN-001`)
 - [`spec/registry-dsl.v1.gbnf`](spec/registry-dsl.v1.gbnf) — closed GBNF grammar for LLM rule proposals
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — compilation pipeline & domain boundaries
 - [`docs/ADOPTION_GUIDE.md`](docs/ADOPTION_GUIDE.md) — migrating hand-edited registries to Policy DSL v1.1

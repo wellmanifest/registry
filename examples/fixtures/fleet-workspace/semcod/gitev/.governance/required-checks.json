@@ -1,0 +1,9 @@
+{
+  "schema": "new-project.required-checks/v1",
+  "version": 1,
+  "repository": "semcod/gitev",
+  "requiredChecks": [
+    {"name": "governance / enforce"},
+    {"name": "governance / remote lifecycle"}
+  ]
+}

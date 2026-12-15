@@ -64,3 +64,38 @@ test("loadProjection fails closed on drift, authority tampering, and wrong schem
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("loadProjection enforces checkSources and checkTtl on dynamic fleet projection", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "wm-reg-dyn-js-"));
+  try {
+    const exDir = path.join(tmp, "examples");
+    fs.cpSync(path.join(ROOT, "examples"), exDir, { recursive: true });
+    const projPath = path.join(exDir, "generated/dynamic-fleet.json");
+
+    const loaded = loadProjection(projPath, {
+      root: exDir,
+      expectedTargetSchema: "wellmanifest.registry/fleet-policy/v1",
+      checkSources: true,
+      checkTtl: true,
+      nowMs: fs.statSync(projPath).mtimeMs + 5000,
+    });
+    assert.deepEqual(loaded.ids(), ["semcod/gitev", "wellmanifest/sample"]);
+
+    assert.throws(
+      () =>
+        loadProjection(projPath, {
+          root: exDir,
+          checkSources: true,
+          checkTtl: true,
+          nowMs: fs.statSync(projPath).mtimeMs + 4000 * 1000,
+        }),
+      /REG-DRIFT-001/,
+    );
+
+    const decl = path.join(exDir, "fixtures/fleet-workspace/semcod/gitev/.governance/required-checks.json");
+    fs.writeFileSync(decl, `${fs.readFileSync(decl, "utf8")}\n`);
+    assert.throws(() => loadProjection(projPath, { root: exDir, checkSources: true }), /REG-DRIFT-001/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

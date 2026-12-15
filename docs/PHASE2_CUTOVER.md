@@ -51,8 +51,11 @@ const readOnly = catalog.filterEffects(["pure", "read"]);
 ## 4. CLI Runtime Commands (`verify` & `read`)
 
 ```bash
-# Startup health / readiness check without writing
-wellmanifest-registry verify src/registry/generated/service-catalog.projection.json --root .
+# Startup health / readiness check without writing (including tracked sources and TTL)
+wellmanifest-registry verify src/registry/generated/service-catalog.projection.json --root . --check-sources --check-ttl
+
+# Live cache-checked resolution (loads cached projection or recompiles atomically on source/DSL/TTL drift)
+wellmanifest-registry resolve src/registry/ecosystem.registry.policy --root . --check-ttl
 
 # Read all verified entries or query a single verified entry
 wellmanifest-registry read src/registry/generated/service-catalog.projection.json --root . --uri "service://personauth/heyasa/prod/docs"

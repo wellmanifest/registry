@@ -1,0 +1,69 @@
+DOCUMENT DYNAMIC_FLEET_REGISTRY
+VERSION 1
+LANGUAGE EN
+MODE STRICT
+PURPOSE "Dynamic workspace-ci@v1 Policy DSL rules with PROFILE, DEFAULTS, APPLY_PROFILE, and on-source-change tracking"
+POLICY "wellmanifest.registry/policy/v1"
+
+DEFAULTS FLEET_BASE
+  ALLOWED_BASE_BRANCHES = ["main"]
+  SCHEDULED_SCAN = TRUE
+  INCLUDE_FORKS = FALSE
+END
+
+PROFILE ONEDEV_LOCAL
+  ALLOWED_BASE_BRANCHES = ["main"]
+  REQUIRED_CHECKS = ["onedev/local-verify"]
+  SCHEDULED_SCAN = TRUE
+END
+
+PROFILE HOSTED_GOV
+  ALLOWED_BASE_BRANCHES = ["main"]
+  REQUIRED_CHECKS = ["governance / enforce", "governance / remote lifecycle"]
+  SCHEDULED_SCAN = TRUE
+END
+
+SOURCE WORKSPACE_REPOS
+  KIND = "fleet-policy"
+  ADAPTER = "workspace-ci@v1"
+  ROOTS = ["fixtures/fleet-workspace"]
+  ONEDEV_CONFIG = "fixtures/onedev/repositories.toml"
+  IGNORE_CHECKS = ["preserve-unmerged-head", "discard-unmerged-head"]
+  REQUIRE_GIT = FALSE
+  SYMLINKS = "forbid"
+END
+
+PROJECTION FLEET_POLICY_V1
+  SCHEMA = "wellmanifest.registry/fleet-policy/v1"
+  FORMAT = "repo-json@1"
+  OUTPUT = "generated/dynamic-fleet.json"
+  ALSO_EMIT = ["toon@1"]
+  REFRESH = "on-source-change"
+  TTL = "PT1H"
+  SORT_BY = ["id"]
+END
+
+RULE REG-SEC-001 TYPE FORBIDDEN
+WHEN ENTRY.HAS_SECRET_LITERAL = TRUE OR ENTRY.IS_SYMLINK = TRUE
+FORBID INCLUDE TARGET = FLEET_POLICY_V1
+DO RECORD REASON = "SECRET_OR_SYMLINK_FORBIDDEN"
+
+SCOPE WHEN ENTRY.HAS_SECRET_LITERAL = FALSE AND ENTRY.IS_SYMLINK = FALSE
+
+  RULE FLEET-ONEDEV-001 TYPE REQUIRED
+  WHEN ENTRY.HAS_ONEDEV = TRUE
+  DO APPLY_PROFILE ONEDEV_LOCAL
+  DO SET POLICY_SOURCE = "dynamic-onedev-account"
+  DO INCLUDE TARGET = FLEET_POLICY_V1 TAG = "lane:onedev"
+
+  RULE FLEET-HOSTED-001 TYPE REQUIRED
+  WHEN ENTRY.HAS_ONEDEV = FALSE AND ENTRY.HAS_CI = TRUE
+  DO APPLY_PROFILE HOSTED_GOV
+  DO SET POLICY_SOURCE = "dynamic-hosted-ci"
+  DO INCLUDE TARGET = FLEET_POLICY_V1 TAG = "lane:hosted"
+
+END
+
+ASSERT UNIQUE(FLEET_POLICY_V1, "id")
+ASSERT COUNT(FLEET_POLICY_V1) >= 2
+ASSERT ALL_HAVE(FLEET_POLICY_V1, ["id", "uri", "required_checks", "allowed_base_branches", "policy_source"])

@@ -4,15 +4,23 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 from typing import Any
 
 from . import __version__
-from .adapters import load_source_candidates
+from .adapters import collect_source_digests, load_source_candidates
 from .evaluator import evaluate_spec
 from .parser import RegistryError, compile_registry_spec
 
 GENERATOR_COMPAT_VERSION = "0.1.0"
+
+
+def _atomic_write_bytes(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
+    tmp.write_bytes(data)
+    os.replace(tmp, path)
 
 
 def _sha256_bytes(raw: bytes) -> str:
@@ -93,6 +101,10 @@ def run_registry_pipeline(
 
     evaluated = evaluate_spec(spec, candidates_by_source)
     outputs_report: list[dict[str, Any]] = []
+    has_workspace_ci = any(
+        str(src.get("adapter") or "").startswith("workspace-ci") for src in spec.get("sources", [])
+    )
+    source_tracking_cache: tuple[list[dict[str, str]], str] | None = None
 
     for proj in spec["projections"]:
         pid = proj["id"]
@@ -152,6 +164,17 @@ def run_registry_pipeline(
         }
         if extra_artifacts:
             sidecar["extraArtifacts"] = extra_artifacts
+        track_sources = bool(
+            has_workspace_ci
+            or fields.get("REFRESH") == "on-source-change"
+            or fields.get("TRACK_SOURCES") is True
+        )
+        if track_sources:
+            if source_tracking_cache is None:
+                source_tracking_cache = collect_source_digests(spec, base_root)
+            source_digests, source_fingerprint = source_tracking_cache
+            sidecar["sourceFingerprint"] = source_fingerprint
+            sidecar["sourceDigests"] = source_digests
         sidecar_bytes = _format_json(sidecar, "repo-json@1")
 
         if check:
@@ -168,11 +191,10 @@ def run_registry_pipeline(
                     raise RegistryError("REG-DRIFT-001", f"extra projection artifact drifted: {epath.name}")
 
         if write:
-            out_path.parent.mkdir(parents=True, exist_ok=True)
-            out_path.write_bytes(payload_bytes)
-            meta_path.write_bytes(sidecar_bytes)
+            _atomic_write_bytes(out_path, payload_bytes)
+            _atomic_write_bytes(meta_path, sidecar_bytes)
             for epath, ebytes in extra_files:
-                epath.write_bytes(ebytes)
+                _atomic_write_bytes(epath, ebytes)
 
         outputs_report.append(
             {

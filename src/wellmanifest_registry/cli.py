@@ -10,7 +10,7 @@ from typing import Iterable
 
 from .emitter import run_registry_pipeline
 from .parser import RegistryError, compile_registry_spec
-from .runtime import load_projection, verify_projection
+from .runtime import load_projection, resolve_projection_report, verify_projection
 
 
 def main(argv: Iterable[str] | None = None) -> int:
@@ -42,6 +42,8 @@ def main(argv: Iterable[str] | None = None) -> int:
     p_verify.add_argument("--spec", type=Path, default=None)
     p_verify.add_argument("--target-schema", default=None)
     p_verify.add_argument("--no-extra", action="store_true", help="Skip SHA-256 verification of extraArtifacts")
+    p_verify.add_argument("--check-sources", action="store_true", help="Verify tracked sourceDigests/sourceFingerprint")
+    p_verify.add_argument("--check-ttl", action="store_true", help="Fail closed if projection TTL has expired")
 
     p_read = sub.add_parser("read", help="Verify and emit entries (or lookup by --id / --uri) from a projection")
     p_read.add_argument("projection", type=Path)
@@ -50,6 +52,16 @@ def main(argv: Iterable[str] | None = None) -> int:
     p_read.add_argument("--target-schema", default=None)
     p_read.add_argument("--id", dest="entry_id", default=None)
     p_read.add_argument("--uri", default=None)
+    p_read.add_argument("--check-sources", action="store_true", help="Verify tracked sourceDigests/sourceFingerprint")
+    p_read.add_argument("--check-ttl", action="store_true", help="Fail closed if projection TTL has expired")
+
+    p_resolve = sub.add_parser("resolve", help="Load cached projection or rebuild atomically when sources/DSL/TTL drift")
+    p_resolve.add_argument("spec", type=Path)
+    p_resolve.add_argument("--root", type=Path, default=None)
+    p_resolve.add_argument("--projection", default=None)
+    p_resolve.add_argument("--target-schema", default=None)
+    p_resolve.add_argument("--check-ttl", action="store_true")
+    p_resolve.add_argument("--force", action="store_true")
 
     args = parser.parse_args(list(argv) if argv is not None else None)
     try:
@@ -79,6 +91,8 @@ def main(argv: Iterable[str] | None = None) -> int:
                 spec_path=args.spec,
                 expected_target_schema=args.target_schema,
                 verify_extra_artifacts=not args.no_extra,
+                check_sources=args.check_sources,
+                check_ttl=args.check_ttl,
             )
             print(json.dumps(res["summary"], ensure_ascii=False, indent=2, sort_keys=True))
         elif args.command == "read":
@@ -87,6 +101,8 @@ def main(argv: Iterable[str] | None = None) -> int:
                 root=args.root,
                 spec_path=args.spec,
                 expected_target_schema=args.target_schema,
+                check_sources=args.check_sources,
+                check_ttl=args.check_ttl,
             )
             if args.entry_id is not None:
                 item = proj.by_id(args.entry_id)
@@ -100,6 +116,16 @@ def main(argv: Iterable[str] | None = None) -> int:
                 print(json.dumps(item, ensure_ascii=False, indent=2, sort_keys=True))
             else:
                 print(json.dumps(list(proj.entries), ensure_ascii=False, indent=2, sort_keys=True))
+        elif args.command == "resolve":
+            res = resolve_projection_report(
+                args.spec,
+                projection_id=args.projection,
+                root=args.root,
+                expected_target_schema=args.target_schema,
+                check_ttl=args.check_ttl,
+                force=args.force,
+            )
+            print(json.dumps(res["summary"], ensure_ascii=False, indent=2, sort_keys=True))
     except (OSError, json.JSONDecodeError, RegistryError) as err:
         print(err, file=sys.stderr)
         return 1

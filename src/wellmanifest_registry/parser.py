@@ -615,6 +615,8 @@ class RegistryPolicyParser:
         seen_blocks: set[tuple[str, str]] = set()
         sources: list[dict[str, Any]] = []
         projections: list[dict[str, Any]] = []
+        profiles: list[dict[str, Any]] = []
+        defaults: list[dict[str, Any]] = []
 
         for block in blocks:
             key = (block["kind"], block["id"])
@@ -665,18 +667,43 @@ class RegistryPolicyParser:
                         "fields": resolved_fields,
                     }
                 )
+            elif block["kind"] == "PROFILE":
+                profiles.append({"id": block["id"], "fields": resolved_fields})
+            elif block["kind"] == "DEFAULTS":
+                defaults.append({"id": block["id"], "fields": resolved_fields})
 
         if not sources:
             raise RegistryError("REG-SPEC-001", "registry policy requires at least one SOURCE block")
         if not projections:
             raise RegistryError("REG-SPEC-001", "registry policy requires at least one PROJECTION block")
 
+        profile_ids = {p["id"] for p in profiles}
+        for rule in rules:
+            for action in rule["actions"]:
+                if action["opcode"] == "APPLY_PROFILE":
+                    named = extract_named_args(action)
+                    target_node = named.get("PROFILE") if named else action.get("payload")
+                    if (
+                        not isinstance(target_node, dict)
+                        or target_node.get("node") != "symbol"
+                        or not target_node.get("name")
+                    ):
+                        raise RegistryError(
+                            "REG-SYNTAX-001",
+                            f"APPLY_PROFILE in {rule['id']} requires a PROFILE identifier",
+                        )
+                    if target_node["name"] not in profile_ids:
+                        raise RegistryError(
+                            "REG-SPEC-002",
+                            f"APPLY_PROFILE in {rule['id']} references unknown profile {target_node['name']!r}",
+                        )
+
         rule_ids = [r["id"] for r in rules]
         if len(rule_ids) != len(set(rule_ids)):
             raise RegistryError("REG-SPEC-002", "duplicate rule identifier")
 
         spec_sha = "sha256:" + hashlib.sha256(self.source.encode("utf-8")).hexdigest()
-        return {
+        spec_ir: dict[str, Any] = {
             "schema": "wellmanifest.registry/spec/v1",
             "spec_sha256": spec_sha,
             "document": {
@@ -693,6 +720,11 @@ class RegistryPolicyParser:
             "rules": rules,
             "assertions": assertions,
         }
+        if profiles:
+            spec_ir["profiles"] = profiles
+        if defaults:
+            spec_ir["defaults"] = defaults
+        return spec_ir
 
 
 def compile_registry_spec(source: str) -> dict[str, Any]:

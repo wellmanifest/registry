@@ -1,0 +1,46 @@
+{
+  "artifactSha256": "sha256:f42b2347b64e0fd440b5b263f47644edb5d4a865f8c4f3ced51730a2091ae85e",
+  "entryCount": 2,
+  "extraArtifacts": [
+    {
+      "artifactSha256": "sha256:b693b30a942835ad8c84e56ec22d8b08631d70cf1fb6f731ea15926c5d3fe649",
+      "format": "toon@1",
+      "path": "generated/dynamic-fleet.toon"
+    }
+  ],
+  "generator": {
+    "name": "wellmanifest-registry",
+    "version": "0.1.0"
+  },
+  "projectionId": "FLEET_POLICY_V1",
+  "schema": "wellmanifest.registry/sidecar/v1",
+  "semanticSha256": "sha256:923dca1301e670536dcc439487881ee35bb3859365e29e2fca5ba7fbd8bf2946",
+  "source": "dynamic-fleet.registry.policy",
+  "sourceDigests": [
+    {
+      "path": "fixtures/fleet-workspace/semcod/gitev/.governance/required-checks.json",
+      "sha256": "sha256:e1d39894f535d70353e8e460bcee2c73acd207395ef158ba0d8c8fa9431ae15f"
+    },
+    {
+      "path": "fixtures/fleet-workspace/wellmanifest/sample/.governance/required-checks.json",
+      "sha256": "sha256:3d485309f1235a151b57783cedafb18e07be9e3c59b4c31dcdf3f6e5d252aedf"
+    },
+    {
+      "path": "fixtures/onedev/repositories.toml",
+      "sha256": "sha256:0e8afd9f8d5094f7d574fb2b339aec55bafc617da0353a06011fbd93d31fe284"
+    },
+    {
+      "path": "repo:semcod/gitev",
+      "sha256": "sha256:1416f75875329b67af5961129490ab2db2de33c16296e327ca596c598cb39392"
+    },
+    {
+      "path": "repo:wellmanifest/sample",
+      "sha256": "sha256:167ba38c94bd769cb6855d08e36ad9068abeb563f255f885c5f32fa1febe35c6"
+    }
+  ],
+  "sourceFingerprint": "sha256:1aeb77629cad28c6c001e490a84ad048c4fc7fcfbc946b3451529425709ea83d",
+  "specSha256": "sha256:d080e90cf8759a40d626edd0fa1537e985d01b759281b5ff2e8c931ab1b620ca",
+  "target": "generated/dynamic-fleet.json",
+  "targetFormat": "repo-json@1",
+  "targetSchema": "wellmanifest.registry/fleet-policy/v1"
+}

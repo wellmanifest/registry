@@ -49,6 +49,19 @@ normative when written in uppercase.
   read-only menu candidates (`pure`/`read`, capped at `MAX_ENTRIES`, default
   `<= 64` for bounded D1 routing) from mutating operations (`write` requires
   explicit `approval = "required"` and `permission`).
+- **`REG-DOM-005` (Fleet Policy Domain)**: `fleet-policy` entries (including
+  dynamic `workspace-ci@v1` discovery with `PROFILE` / `DEFAULTS` /
+  `APPLY_PROFILE` / `DO SET`) MUST remain catalog-only (`REG-AUTH-001`), derive
+  explicit `required_checks` / `allowed_base_branches` without hardcoding
+  per-repository lists when covered by account/group rules, and reject symlinked
+  workspaces or inline secrets (`REG-SEC-001`).
+- **`REG-DYN-001` (Dynamic Source-Fingerprint Freshness & Live Resolution)**:
+  When a projection declares `REFRESH = "on-source-change"` / `TRACK_SOURCES = TRUE`
+  or consumes a dynamic `workspace-ci@v1` source, its `.meta.json` sidecar MUST
+  record canonical `sourceDigests` and `sourceFingerprint`. Runtime consumers
+  calling `resolve_projection` or `verify_projection(..., check_sources=True, check_ttl=True)`
+  MUST fail closed or atomically recompile from the SSOT DSL whenever tracked
+  sources, DSL digest, or ISO-8601 `TTL` drift.
 
 ## 2. Evaluation Precedence
 
