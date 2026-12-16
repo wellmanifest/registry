@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -19,6 +21,7 @@ import registry_check as S1  # noqa: E402
 from wellmanifest_registry import (  # noqa: E402
     RegistryError,
     load_projection,
+    resolve_projection,
     resolve_projection_report,
     verify_projection,
 )
@@ -142,6 +145,40 @@ class DynamicRegistryTest(unittest.TestCase):
 
             # CLI resolve subcommand succeeds
             self.assertEqual(0, cli_main(["resolve", str(spec), "--root", str(root), "--check-ttl"]))
+
+    def test_live_resolution_enforces_declared_ttl_by_default(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_repo_git(root / "ws/org/sample", required_checks=["ci"])
+            spec = root / "fleet.registry.policy"
+            spec.write_text(
+                'DOCUMENT LIVE\nVERSION 1\nMODE STRICT\n'
+                'SOURCE WS\n  KIND = "fleet-policy"\n  ADAPTER = "workspace-ci@v1"\n  ROOTS = ["ws"]\nEND\n'
+                'PROJECTION OUT\n  SCHEMA = "wellmanifest.registry/fleet-policy/v1"\n'
+                '  OUTPUT = "out.json"\n  TTL = "PT1H"\nEND\n'
+                'RULE MATCH\nWHEN ENTRY.ID != ""\nDO INCLUDE TARGET = OUT\n',
+                encoding="utf-8",
+            )
+            out = root / "out.json"
+            resolve_projection(spec, root=root)
+            stamp = out.stat().st_mtime
+            self.assertTrue(resolve_projection_report(spec, root=root, now=stamp + 3599)["summary"]["cacheHit"])
+            self.assertFalse(resolve_projection_report(spec, root=root, now=stamp + 3600)["summary"]["cacheHit"])
+            for via_cli in (False, True):
+                expired = time.time() - 3700
+                os.utime(out, (expired, expired))
+                if via_cli:
+                    with redirect_stdout(StringIO()) as buf:
+                        self.assertEqual(0, cli_main(["resolve", str(spec), "--root", str(root)]))
+                    self.assertTrue(json.loads(buf.getvalue())["rebuilt"])
+                else:
+                    resolve_projection(spec, root=root)
+                self.assertGreater(out.stat().st_mtime, expired + 1)
+            previous = out.read_bytes()
+            spec.write_text(spec.read_text().replace("PT1H", "invalid"))
+            with self.assertRaisesRegex(RegistryError, "REG-SPEC-002"):
+                resolve_projection(spec, root=root, force=True)
+            self.assertEqual(previous, out.read_bytes())
 
     def test_workspace_ci_rejects_symlinks_and_s1_scans_legacy_rules_dsl_alongside_policy(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
