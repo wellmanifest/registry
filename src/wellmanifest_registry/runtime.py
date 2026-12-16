@@ -281,10 +281,10 @@ def verify_projection(
         ttl_seconds = _parse_iso_duration_seconds(str(doc["ttl"]))
         current_now = time.time() if now is None else float(now)
         age_seconds = current_now - proj_path.stat().st_mtime
-        if age_seconds > ttl_seconds:
+        if age_seconds >= ttl_seconds:
             raise RegistryError(
                 "REG-DRIFT-001",
-                f"projection TTL expired ({age_seconds:.1f}s > {ttl_seconds:.1f}s)",
+                f"projection TTL expired ({age_seconds:.1f}s >= {ttl_seconds:.1f}s)",
             )
 
     verified_sources = 0
@@ -358,7 +358,7 @@ def resolve_projection_report(
     projection_id: str | None = None,
     root: Path | str | None = None,
     expected_target_schema: str | None = None,
-    check_ttl: bool = False,
+    check_ttl: bool = True,
     force: bool = False,
     now: float | None = None,
 ) -> dict[str, Any]:
@@ -388,6 +388,12 @@ def resolve_projection_report(
         or proj_fields.get("REFRESH") == "on-source-change"
         or proj_fields.get("TRACK_SOURCES") is True
     )
+    # Validate the policy before a cold or forced build can replace a good cache.
+    declared_ttl = proj_fields.get("TTL")
+    if declared_ttl is not None:
+        _parse_iso_duration_seconds(str(declared_ttl))
+        # REG-DYN-001 requires freshness for live, source-tracked projections.
+        check_ttl = check_ttl or track_sources
     _, live_fp = collect_source_digests(spec, base_root)
 
     cache_hit = False
@@ -404,7 +410,7 @@ def resolve_projection_report(
                 now=now,
             )
             meta = verified["meta"]
-            if meta.get("specSha256") == spec["spec_sha256"]:
+            if meta.get("specSha256") == spec["spec_sha256"] and verified["doc"].get("ttl") == declared_ttl:
                 if track_sources:
                     cache_hit = meta.get("sourceFingerprint") == live_fp
                 elif meta.get("sourceFingerprint") is not None:
@@ -451,7 +457,7 @@ def resolve_projection(
     projection_id: str | None = None,
     root: Path | str | None = None,
     expected_target_schema: str | None = None,
-    check_ttl: bool = False,
+    check_ttl: bool = True,
     force: bool = False,
     now: float | None = None,
 ) -> RegistryProjection:

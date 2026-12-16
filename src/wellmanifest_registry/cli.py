@@ -60,7 +60,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     p_resolve.add_argument("--root", type=Path, default=None)
     p_resolve.add_argument("--projection", default=None)
     p_resolve.add_argument("--target-schema", default=None)
-    p_resolve.add_argument("--check-ttl", action="store_true")
+    p_resolve.add_argument("--check-ttl", action="store_true", default=True, help="Enforce declared TTL (default)")
     p_resolve.add_argument("--force", action="store_true")
 
     args = parser.parse_args(list(argv) if argv is not None else None)
