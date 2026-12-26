@@ -16,3 +16,12 @@ wellmanifest-registry = "wellmanifest_registry.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.wellmanifest]
+standard = "0.20.185"
+revision = "33d67ac97fd9bd9c8bf6a9a0acaebf119d30e818"
+gate = "project/governance-check.sh"
+
+[tool.pytest.ini_options]
+addopts = "-p wellmanifest_governance"
+pythonpath = ["src"]
