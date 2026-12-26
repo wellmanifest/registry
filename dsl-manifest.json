@@ -1,4 +1,5 @@
 {
+  "$schema": "https://raw.githubusercontent.com/wellmanifest/dsl/c9b44856168e80a0738342d0551c0f2ff64012c2/schemas/dsl-manifest.schema.json",
   "schema": "wellmanifest.dsl/manifest/v1",
   "id": "wellmanifest.registry",
   "name": "Wellmanifest Registry DSL Standard",
@@ -26,8 +27,6 @@
     "mediaType": "application/vnd.wellmanifest.policy",
     "selectors": []
   },
-  "effectModel": "declarative-policy",
-  "unknownPolicy": "preserve",
   "ownedPaths": [
     "dsl-manifest.json",
     "spec/**",
@@ -95,7 +94,89 @@
       "digest": "sha256:d080e90cf8759a40d626edd0fa1537e985d01b759281b5ff2e8c931ab1b620ca"
     }
   ],
+  "namespaces": [
+    {
+      "prefix": "wellmanifest.registry",
+      "uri": "https://wellmanifest.com/registry"
+    }
+  ],
+  "projections": [
+    {
+      "name": "json",
+      "mediaType": "application/json",
+      "direction": "from-canonical",
+      "lossless": true
+    },
+    {
+      "name": "toon",
+      "mediaType": "application/yaml",
+      "direction": "from-canonical",
+      "lossless": true
+    },
+    {
+      "name": "gbnf",
+      "mediaType": "text/plain",
+      "direction": "from-canonical",
+      "lossless": false
+    }
+  ],
+  "lifecycle": {
+    "stability": "experimental",
+    "compatibility": "semver",
+    "breaking": "major",
+    "additive": "minor",
+    "fix": "patch"
+  },
+  "semantics": {
+    "effectModel": "declarative-policy",
+    "unknownPolicy": "preserve",
+    "authoritySchema": null
+  },
+  "llm": {
+    "mode": "none",
+    "requestSchemas": [],
+    "responseSchemas": [],
+    "naturalLanguage": "forbidden",
+    "sourceSchema": null,
+    "decisionProtocol": "none",
+    "modelAuthority": "none",
+    "strict": true
+  },
+  "documentation": {
+    "vocabularyKind": "documents",
+    "commandRoot": "docs",
+    "errorRoot": "docs/ERROR",
+    "criticalRoot": "docs/CRITICAL",
+    "commands": [],
+    "errorCodes": [],
+    "criticalCodes": []
+  },
+  "findingPolicy": {
+    "schema": "wellmanifest.dsl/findings/v1",
+    "requiredProducers": [
+      "wellmanifest.registry.check"
+    ],
+    "securityProducers": [
+      "wellmanifest.registry.check"
+    ],
+    "blockingSeverities": [
+      "critical"
+    ],
+    "requireEvaluable": true,
+    "blockUnresolvedSecurity": true
+  },
+  "publicationPolicy": {
+    "declaredTier": "review",
+    "deterministic": true,
+    "independentReview": true,
+    "externalAuthority": false,
+    "runtimeIsolation": false
+  },
   "conformance": {
+    "levels": [
+      "manifest",
+      "contract"
+    ],
     "commands": [
       "python3 standard/registry_check.py --all",
       "PYTHONPATH=src python3 -m unittest discover -s tests -v",
@@ -110,6 +191,37 @@
     "invalidExamples": [
       "examples/invalid/empty-block.registry.policy",
       "examples/invalid/secret-literal.registry.policy"
+    ]
+  },
+  "mappings": [
+    {
+      "standard": "wellmanifest/dsl",
+      "version": "0.1.0-dev",
+      "relation": "implements",
+      "uri": "https://github.com/wellmanifest/dsl"
+    },
+    {
+      "standard": "wellmanifest/policy-dsl",
+      "version": "1.1",
+      "relation": "extends",
+      "uri": "https://github.com/wellmanifest/policy-dsl"
+    }
+  ],
+  "standardsLock": {
+    "schema": "wellmanifest.standards-lock/v1",
+    "entries": [
+      {
+        "standard": "wellmanifest.dsl",
+        "version": "0.1.0-dev",
+        "repository": "https://github.com/wellmanifest/dsl",
+        "revision": "c9b44856168e80a0738342d0551c0f2ff64012c2",
+        "contracts": [
+          {
+            "ref": "https://wellmanifest.com/schemas/dsl-manifest/v1",
+            "digest": "sha256:e64b59c27c6ae20b7a889b03a33eddaab80c29d93492ac838bd6e06e6a74cf15"
+          }
+        ]
+      }
     ]
   }
 }
