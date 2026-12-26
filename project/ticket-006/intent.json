@@ -1,0 +1,76 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-006",
+  "summary": "Add CLI --version introspection",
+  "workstream": "application",
+  "classification": {
+    "kind": "SERVICE",
+    "priority": "P2",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-006/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellmanifest_registry/cli.py",
+    "tests/test_cli_version.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "025f76f7227fac178d378f514f79480b58c72aec",
+    "targetBranch": "main",
+    "outcome": "Expose --version on wellmanifest-registry CLI reporting source __version__ and installed package metadata (PYTHON-DIST-002).",
+    "nonGoals": [
+      "Do not modify compiler, runtime, or registry policy schemas."
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 10,
+    "budgets": {
+      "maxImplementationFiles": 2,
+      "maxAffectedComponents": 1,
+      "maxPublicInterfaceChanges": 1,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Add standard argparse --version flag using __version__ and importlib.metadata.version('wellmanifest-registry') with PackageNotFoundError fallback.",
+      "components": [
+        {
+          "name": "cli",
+          "paths": [
+            "src/wellmanifest_registry/cli.py",
+            "tests/test_cli_version.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [
+        "Add --version CLI flag to wellmanifest-registry."
+      ],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the merge commit."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "pytest -q tests/test_cli_version.py",
+          "./project/governance-check.sh --base origin/main --no-cache"
+        ],
+        "evidence": "CLI --version exits 0 and prints source version and installed metadata."
+      }
+    ]
+  }
+}
