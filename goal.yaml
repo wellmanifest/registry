@@ -1,0 +1,15 @@
+version: '1.0'
+project:
+  name: wellmanifest-registry
+  type:
+    - python
+  description: Normative Wellmanifest domain pack and zero-dependency compiler for declarative Policy DSL v1.1 registries
+versioning:
+  strategy: semver
+  files:
+    - VERSION
+    - pyproject.toml:version
+    - src/wellmanifest_registry/__init__.py:__version__
+strategies:
+  python:
+    publish_enabled: false
