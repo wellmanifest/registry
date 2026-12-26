@@ -7,6 +7,7 @@ project:
 versioning:
   strategy: semver
   files:
+    - VERSION
     - pyproject.toml:version
     - src/wellmanifest_registry/__init__.py:__version__
 strategies:
