@@ -1,0 +1,72 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-007",
+  "summary": "Add goal.yaml lifecycle manifest",
+  "workstream": "governance",
+  "classification": {
+    "kind": "SERVICE",
+    "priority": "P2",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-007/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "goal.yaml"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "d781709f5f7bd027426f664287bff092369f52cd",
+    "targetBranch": "main",
+    "outcome": "Add goal.yaml declaring versioning.files and strategies.python.publish_enabled=false to clear PYTHON-GOAL-001 warning on wellmanifest/registry.",
+    "nonGoals": [
+      "Do not enable PyPI publishing or modify source modules."
+    ],
+    "complexity": "XS",
+    "estimatedMinutes": 5,
+    "budgets": {
+      "maxImplementationFiles": 1,
+      "maxAffectedComponents": 1,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Create minimal goal.yaml matching pyproject.toml:version and src/wellmanifest_registry/__init__.py:__version__.",
+      "components": [
+        {
+          "name": "lifecycle-config",
+          "paths": [
+            "goal.yaml"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the merge commit."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "wellman check",
+          "./project/governance-check.sh --base origin/main --no-cache"
+        ],
+        "evidence": "PYTHON-GOAL-001 warning is cleared and governance gate passes."
+      }
+    ]
+  }
+}
