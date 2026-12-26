@@ -4,17 +4,29 @@ from __future__ import annotations
 
 import argparse
 import json
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as package_version
 from pathlib import Path
 import sys
 from typing import Iterable
 
+from . import __version__
 from .emitter import run_registry_pipeline
 from .parser import RegistryError, compile_registry_spec
 from .runtime import load_projection, resolve_projection_report, verify_projection
 
 
+def _version_string() -> str:
+    try:
+        installed = package_version("wellmanifest-registry")
+    except PackageNotFoundError:
+        installed = "not-installed"
+    return f"wellmanifest-registry {__version__} (installed: {installed})"
+
+
 def main(argv: Iterable[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Wellmanifest Registry DSL compiler and verifier")
+    parser.add_argument("--version", action="version", version=_version_string())
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_val = sub.add_parser("validate", help="Validate a *.registry.policy specification")
