@@ -246,6 +246,36 @@ def _base_candidate(source: dict[str, Any], rel: str, raw: bytes, item: Any) -> 
     }
 
 
+def _phrases_by_language(raw: Any, field: str, rel: str) -> dict[str, list[str]]:
+    """`{pl: [...], en: [...]}`. A plain list has no stated language and goes under `und` (BCP 47)."""
+    by_language = {"und": raw} if isinstance(raw, list) else raw
+    if not isinstance(by_language, dict):
+        raise RegistryError("REG-SPEC-002", f"{field} in {rel} must be a list or a map from language to list")
+    out: dict[str, list[str]] = {}
+    for language, phrases in sorted(by_language.items(), key=lambda item: str(item[0])):
+        if not isinstance(language, str) or not re.fullmatch(r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})*", language):
+            raise RegistryError("REG-SPEC-002", f"{field} in {rel} has an invalid language tag {language!r}")
+        if not isinstance(phrases, list) or not all(isinstance(p, str) and p.strip() for p in phrases):
+            raise RegistryError("REG-SPEC-002", f"{field}.{language} in {rel} must be a list of non-empty strings")
+        out[language] = list(dict.fromkeys(p.strip() for p in phrases))
+    return out
+
+
+def _language_fields(op: dict[str, Any], rel: str) -> dict[str, Any]:
+    """Texts that help to find an operation. They describe it and never grant a permission.
+
+    A projection carries them only when its spec records them, for example
+    `DO RECORD EXAMPLES = ENTRY.EXAMPLES`, so text of a private source is not published by default.
+    """
+    out: dict[str, Any] = {k: _phrases_by_language(op[k], k, rel) for k in ("examples", "negative_examples") if op.get(k)}
+    context = op.get("context")
+    if context:
+        if not isinstance(context, dict) or not all(isinstance(v, str) for v in context.values()):
+            raise RegistryError("REG-SPEC-002", f"context in {rel} must be a map of strings")
+        out["context"] = {str(k): v for k, v in sorted(context.items())}
+    return out
+
+
 def _adapt_dockuri_manifest(source: dict[str, Any], rel: str, raw: bytes, doc: Any) -> list[dict[str, Any]]:
     if not isinstance(doc, dict):
         return []
@@ -272,6 +302,7 @@ def _adapt_dockuri_manifest(source: dict[str, Any], rel: str, raw: bytes, doc: A
                 "input_schema": op.get("inputSchema") or op.get("input_schema") or op.get("parameters"),
                 "output_schema": op.get("outputSchema") or op.get("output_schema"),
                 "tags": [str(t) for t in op.get("tags", []) if isinstance(t, (str, int, float))],
+                **_language_fields(op, rel),
             }
         )
         entries.append(cand)
@@ -424,6 +455,7 @@ def _adapt_poa_catalog(source: dict[str, Any], rel: str, raw: bytes, doc: Any) -
                 "approval": str(op.get("approval") or reqs.get("approval") or "none"),
                 "permission": str(op.get("permission") or reqs.get("permission") or ""),
                 "triggers": [str(t) for t in op.get("triggers", [])],
+                **_language_fields(op, rel),
             }
         )
         for k in ("method", "path", "skill"):
