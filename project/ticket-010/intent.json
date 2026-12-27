@@ -1,0 +1,28 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-010",
+  "summary": "Single-pass workspace-ci resolution, OneDev exclude/fail-closed, PR trigger and field typing",
+  "workstream": "application",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P1",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-010/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellmanifest_registry/adapters.py",
+    "src/wellmanifest_registry/emitter.py",
+    "src/wellmanifest_registry/parser.py",
+    "src/wellmanifest_registry/runtime.py",
+    "tests/test_dynamic_registry.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null
+}

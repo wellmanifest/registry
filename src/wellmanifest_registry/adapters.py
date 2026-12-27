@@ -742,11 +742,24 @@ def _extract_workflow_pr_checks(text: str, ignore_checks: frozenset[str]) -> lis
     lines = text.splitlines()
     in_on = has_pr = False
     for line in lines:
-        if line.strip() and not line.lstrip().startswith("#"):
-            if not line.startswith(" "):
-                in_on = line.startswith("on:")
-            if (in_on or line.startswith("on:")) and "pull_request" in line:
-                has_pr = True
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if not line.startswith(" "):
+            in_on = line.startswith("on:")
+            if in_on:
+                rest = line[3:].split("#", 1)[0].strip()
+                if rest in {"pull_request", "pull_request_target"}:
+                    has_pr = True
+                elif rest.startswith("[") and rest.endswith("]"):
+                    events = {
+                        item.strip().strip('"').strip("'")
+                        for item in rest[1:-1].split(",")
+                    }
+                    if events & {"pull_request", "pull_request_target"}:
+                        has_pr = True
+            continue
+        if in_on and re.fullmatch(r"  (?:pull_request|pull_request_target)(?::.*|\s*)", line.split("#", 1)[0].rstrip()):
+            has_pr = True
     if not has_pr:
         return []
     in_jobs, jobs, cur_job, cur_name = False, [], None, None
@@ -779,9 +792,9 @@ def _extract_workflow_pr_checks(text: str, ignore_checks: frozenset[str]) -> lis
 
 def _load_onedev_coverage(
     onedev_cfg_rel: str | None, root: Path
-) -> tuple[set[str], set[str], str | None, str | None]:
+) -> tuple[set[str], set[str], set[str], str | None, str | None]:
     if not onedev_cfg_rel:
-        return set(), set(), None, None
+        return set(), set(), set(), None, None
     root_resolved = root.resolve()
     cfg_path = (root / onedev_cfg_rel).resolve()
     if not cfg_path.is_relative_to(root_resolved):
@@ -790,7 +803,7 @@ def _load_onedev_coverage(
     if _is_symlink_path(raw_cfg, root):
         raise RegistryError("REG-SEC-001", f"symlinked ONEDEV_CONFIG is forbidden: {onedev_cfg_rel}")
     if not raw_cfg.is_file():
-        return set(), set(), None, None
+        raise RegistryError("REG-DRIFT-001", f"missing ONEDEV_CONFIG: {onedev_cfg_rel}")
     raw_bytes = raw_cfg.read_bytes()
     rel = raw_cfg.relative_to(root).as_posix()
     try:
@@ -802,18 +815,26 @@ def _load_onedev_coverage(
         pr = {}
     repos: set[str] = set()
     owners: set[str] = set()
+    excludes: set[str] = set()
     for row in pr.get("repositories") or ():
         if isinstance(row, dict) and isinstance(row.get("full_name"), str):
             repos.add(row["full_name"].strip().lower())
     for row in pr.get("accounts") or ():
-        if isinstance(row, dict) and isinstance(row.get("owner"), str):
-            owners.add(row["owner"].strip().lower())
+        if isinstance(row, dict):
+            if isinstance(row.get("owner"), str):
+                owners.add(row["owner"].strip().lower())
+            for excluded in row.get("exclude") or ():
+                if isinstance(excluded, str) and excluded.strip():
+                    excludes.add(excluded.strip().lower())
     for row in pr.get("account_groups") or ():
         if isinstance(row, dict):
             for owner in row.get("owners") or ():
                 if isinstance(owner, str) and owner.strip():
                     owners.add(owner.strip().lower())
-    return repos, owners, rel, sha256_bytes(raw_bytes)
+            for excluded in row.get("exclude") or ():
+                if isinstance(excluded, str) and excluded.strip():
+                    excludes.add(excluded.strip().lower())
+    return repos, owners, excludes, rel, sha256_bytes(raw_bytes)
 
 
 def _discover_workspace_ci_repos(
@@ -833,7 +854,7 @@ def _discover_workspace_ci_repos(
     )
     require_git = fields.get("REQUIRE_GIT", True) is not False
     onedev_cfg_val = str(fields.get("ONEDEV_CONFIG") or "").strip() or None
-    onedev_repos, onedev_owners, onedev_rel, onedev_sha = _load_onedev_coverage(onedev_cfg_val, root)
+    onedev_repos, onedev_owners, onedev_excludes, onedev_rel, onedev_sha = _load_onedev_coverage(onedev_cfg_val, root)
 
     root_resolved = root.resolve()
     source_digests: dict[str, str] = {}
@@ -961,7 +982,7 @@ def _discover_workspace_ci_repos(
                     json.dumps(ci_file_digests, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
                 )
                 source_digests[f"repo:{slug}"] = ci_digest
-                has_onedev = slug in onedev_repos or owner_name in onedev_owners
+                has_onedev = slug in onedev_repos or (owner_name in onedev_owners and slug not in onedev_excludes)
                 candidates.append(
                     {
                         "id": slug,
@@ -988,35 +1009,18 @@ def _discover_workspace_ci_repos(
     return candidates, source_digests
 
 
-def collect_source_digests(spec: dict[str, Any], root: Path) -> tuple[list[dict[str, str]], str]:
-    """Collect sorted canonical SHA-256 digests across all SOURCE inputs for freshness checks."""
-    all_digests: dict[str, str] = {}
-    for source in spec.get("sources", []):
-        fields = {f["name"]: f["value"] for f in source.get("fields", [])}
-        adapter = str(source.get("adapter") or "")
-        if adapter.startswith("workspace-ci"):
-            _, ws_digests = _discover_workspace_ci_repos(source, root, fields)
-            all_digests.update(ws_digests)
-        else:
-            for path, rel, is_link in _resolve_source_files(root, fields):
-                if is_link:
-                    all_digests[rel] = "sha256:" + ("0" * 64)
-                else:
-                    all_digests[rel] = sha256_bytes(path.read_bytes())
-    digest_list = [{"path": k, "sha256": v} for k, v in sorted(all_digests.items())]
-    fp = sha256_bytes(json.dumps(digest_list, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8"))
-    return digest_list, fp
-
-
-def load_source_candidates(source: dict[str, Any], root: Path) -> list[dict[str, Any]]:
+def _load_source_candidates_and_digests(
+    source: dict[str, Any], root: Path
+) -> tuple[list[dict[str, Any]], dict[str, str]]:
     fields = {f["name"]: f["value"] for f in source["fields"]}
     adapter = source["adapter"]
     if adapter.startswith("workspace-ci"):
-        candidates, _ = _discover_workspace_ci_repos(source, root, fields)
-        return candidates
-    candidates = []
+        return _discover_workspace_ci_repos(source, root, fields)
+    candidates: list[dict[str, Any]] = []
+    digests: dict[str, str] = {}
     for path, rel, is_link in _resolve_source_files(root, fields):
         if is_link:
+            digests[rel] = "sha256:" + ("0" * 64)
             candidates.append(
                 {
                     "source_id": source["id"],
@@ -1030,6 +1034,7 @@ def load_source_candidates(source: dict[str, Any], root: Path) -> list[dict[str,
             )
             continue
         raw = path.read_bytes()
+        digests[rel] = sha256_bytes(raw)
         if adapter == "workspace-artifacts@v1":
             candidates.append(
                 {
@@ -1038,7 +1043,7 @@ def load_source_candidates(source: dict[str, Any], root: Path) -> list[dict[str,
                     "source_id": source["id"],
                     "source_kind": source["kind"],
                     "source_path": rel,
-                    "content_sha256": sha256_bytes(raw),
+                    "content_sha256": digests[rel],
                     "has_secret_literal": has_secret_literal(raw.decode("utf-8", errors="ignore")),
                     "is_symlink": False,
                     "effects": ["read"],
@@ -1056,8 +1061,32 @@ def load_source_candidates(source: dict[str, Any], root: Path) -> list[dict[str,
             candidates.extend(_adapt_poa_catalog(source, rel, raw, doc))
         elif adapter.startswith("json-entries"):
             candidates.extend(_adapt_generic_entries(source, rel, raw, doc, fields))
-        elif adapter.startswith("workspace-ci"):
-            continue
         else:
             raise RegistryError("REG-SPEC-002", f"unsupported adapter {adapter!r} in SOURCE {source['id']}")
+    return candidates, digests
+
+
+def collect_sources_and_digests(
+    spec: dict[str, Any], root: Path
+) -> tuple[dict[str, list[dict[str, Any]]], list[dict[str, str]], str]:
+    """Load candidates and canonical SHA-256 source digests across all SOURCE blocks in one pass."""
+    candidates_by_source: dict[str, list[dict[str, Any]]] = {}
+    all_digests: dict[str, str] = {}
+    for source in spec.get("sources", []):
+        candidates, src_digests = _load_source_candidates_and_digests(source, root)
+        candidates_by_source[source["id"]] = candidates
+        all_digests.update(src_digests)
+    digest_list = [{"path": k, "sha256": v} for k, v in sorted(all_digests.items())]
+    fp = sha256_bytes(json.dumps(digest_list, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+    return candidates_by_source, digest_list, fp
+
+
+def collect_source_digests(spec: dict[str, Any], root: Path) -> tuple[list[dict[str, str]], str]:
+    """Collect sorted canonical SHA-256 digests across all SOURCE inputs for freshness checks."""
+    _, digest_list, fp = collect_sources_and_digests(spec, root)
+    return digest_list, fp
+
+
+def load_source_candidates(source: dict[str, Any], root: Path) -> list[dict[str, Any]]:
+    candidates, _ = _load_source_candidates_and_digests(source, root)
     return candidates

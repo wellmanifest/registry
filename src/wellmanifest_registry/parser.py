@@ -395,6 +395,23 @@ def _quoted(value: str, line: int) -> str:
     return parsed
 
 
+def _validate_typed_field(block_id: str, fname: str, ftype: str | None, expr: dict[str, Any], val: Any) -> None:
+    if ftype is None or expr.get("node") == "null":
+        return
+    if expr.get("node") == "symbol" and val == expr.get("name"):
+        return
+    if ftype == "BOOLEAN" and not isinstance(val, bool):
+        raise RegistryError("REG-SPEC-002", f"{block_id}.{fname} requires BOOLEAN")
+    if ftype == "INTEGER" and (isinstance(val, bool) or not isinstance(val, int)):
+        raise RegistryError("REG-SPEC-002", f"{block_id}.{fname} requires INTEGER")
+    if ftype == "NUMBER" and (isinstance(val, bool) or not isinstance(val, (int, float))):
+        raise RegistryError("REG-SPEC-002", f"{block_id}.{fname} requires NUMBER")
+    if ftype in {"STRING", "URL", "PATH"} and not isinstance(val, str):
+        raise RegistryError("REG-SPEC-002", f"{block_id}.{fname} requires {ftype}")
+    if ftype == "LIST" and not isinstance(val, list):
+        raise RegistryError("REG-SPEC-002", f"{block_id}.{fname} requires LIST")
+
+
 def _eval_static_expr(node: dict[str, Any], bindings: dict[str, Any]) -> Any:
     kind = node.get("node")
     if kind == "null":
@@ -628,8 +645,7 @@ class RegistryPolicyParser:
             field_dict: dict[str, Any] = {}
             for fld in block["fields"]:
                 val = _eval_static_expr(fld["value"], bindings_map)
-                if fld["value_type"] == "INTEGER" and (isinstance(val, bool) or not isinstance(val, int)):
-                    raise RegistryError("REG-SPEC-002", f"{block['id']}.{fld['name']} requires INTEGER")
+                _validate_typed_field(block["id"], fld["name"], fld["value_type"], fld["value"], val)
                 resolved_fields.append({"name": fld["name"], "value_type": fld["value_type"], "value": val})
                 field_dict[fld["name"]] = val
 

@@ -233,6 +233,104 @@ class DynamicRegistryTest(unittest.TestCase):
         jsonschema.validate(json.loads((ex_root / "generated/dynamic-fleet.json").read_text(encoding="utf-8")), proj_schema)
         jsonschema.validate(json.loads((ex_root / "generated/dynamic-fleet.json.meta.json").read_text(encoding="utf-8")), sidecar_schema)
 
+    def test_resolve_scans_workspace_once_on_miss_and_hit(self) -> None:
+        from unittest.mock import patch
+        from wellmanifest_registry import adapters
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_repo_git(root / "ws/org/one", required_checks=["ci"])
+            spec = root / "fleet.registry.policy"
+            spec.write_text(
+                'DOCUMENT ONCE\nVERSION 1\nMODE STRICT\n'
+                'SOURCE WS\n  KIND = "fleet-policy"\n  ADAPTER = "workspace-ci@v1"\n  ROOTS = ["ws"]\nEND\n'
+                'PROJECTION OUT\n  SCHEMA = "wellmanifest.registry/fleet-policy/v1"\n'
+                '  OUTPUT = "generated/out.json"\n  REFRESH = "on-source-change"\n  TTL = "PT1H"\nEND\n'
+                'RULE MATCH\nWHEN ENTRY.ID != ""\nDO INCLUDE TARGET = OUT\n',
+                encoding="utf-8",
+            )
+            orig = adapters._discover_workspace_ci_repos
+            calls = 0
+
+            def counting(*args, **kwargs):
+                nonlocal calls
+                calls += 1
+                return orig(*args, **kwargs)
+
+            with patch.object(adapters, "_discover_workspace_ci_repos", side_effect=counting):
+                cold = resolve_projection_report(spec, root=root, check_ttl=True)
+                self.assertFalse(cold["summary"]["cacheHit"])
+                self.assertEqual(1, calls)
+                warm = resolve_projection_report(spec, root=root, check_ttl=True)
+                self.assertTrue(warm["summary"]["cacheHit"])
+                self.assertEqual(2, calls)
+
+    def test_onedev_config_missing_fails_closed_and_respects_excludes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_repo_git(root / "ws/semcod/included", required_checks=["ci"])
+            _write_repo_git(root / "ws/semcod/excluded", required_checks=["ci"])
+            spec = root / "fleet.registry.policy"
+            spec.write_text(
+                'DOCUMENT OD\nVERSION 1\nMODE STRICT\n'
+                'SOURCE WS\n  KIND = "fleet-policy"\n  ADAPTER = "workspace-ci@v1"\n'
+                '  ROOTS = ["ws"]\n  ONEDEV_CONFIG = "onedev/repositories.toml"\nEND\n'
+                'PROJECTION OUT\n  SCHEMA = "wellmanifest.registry/fleet-policy/v1"\n  OUTPUT = "out.json"\nEND\n'
+                'RULE MATCH\nWHEN ENTRY.ID != ""\nDO INCLUDE TARGET = OUT\n',
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RegistryError, "REG-DRIFT-001"):
+                run_registry_pipeline(spec, root=root, write=False)
+
+            (root / "onedev").mkdir(parents=True, exist_ok=True)
+            (root / "onedev/repositories.toml").write_text(
+                '[pull_request_verification]\n'
+                '[[pull_request_verification.account_groups]]\n'
+                'name = "local"\nowners = ["semcod"]\nexclude = ["semcod/excluded"]\n',
+                encoding="utf-8",
+            )
+            proj = resolve_projection(spec, root=root)
+            self.assertTrue(proj.by_id("semcod/included")["has_onedev"])
+            self.assertFalse(proj.by_id("semcod/excluded")["has_onedev"])
+
+    def test_extract_workflow_pr_checks_ignores_branch_named_pull_request(self) -> None:
+        from wellmanifest_registry.adapters import _extract_workflow_pr_checks
+
+        push_only = (
+            "name: push\non:\n  push:\n    branches: [pull_request]\n"
+            "jobs:\n  build:\n    runs-on: ubuntu-latest\n"
+        )
+        self.assertEqual([], _extract_workflow_pr_checks(push_only, frozenset()))
+        inline_list = (
+            "name: ci\non: [push, pull_request]\n"
+            "jobs:\n  test:\n    name: unit\n    runs-on: ubuntu-latest\n"
+        )
+        self.assertEqual(["unit"], _extract_workflow_pr_checks(inline_list, frozenset()))
+
+    def test_parser_validates_all_declared_block_field_types(self) -> None:
+        for bad_line in (
+            "ENABLED : BOOLEAN = 1",
+            "RATIO : NUMBER = \"1.5\"",
+            "LABEL : STRING = 42",
+            "OWNERS : LIST = \"a\"",
+        ):
+            with self.subTest(bad_line=bad_line):
+                spec = (
+                    "DOCUMENT TYPED\nVERSION 1\nMODE STRICT\n"
+                    f"SOURCE S1\n  KIND = \"fleet-policy\"\n  ADAPTER = \"workspace-ci@v1\"\n  {bad_line}\nEND\n"
+                    "PROJECTION P1\n  SCHEMA = \"wellmanifest.registry/fleet-policy/v1\"\n  OUTPUT = \"out.json\"\nEND\n"
+                )
+                with self.assertRaisesRegex(RegistryError, "REG-SPEC-002"):
+                    compile_registry_spec(spec)
+        ok_spec = (
+            "DOCUMENT TYPED_OK\nVERSION 1\nMODE STRICT\n"
+            "SOURCE S1\n  KIND = \"fleet-policy\"\n  ADAPTER = \"workspace-ci@v1\"\n"
+            "  ENABLED : BOOLEAN = TRUE\n  RATIO : NUMBER = 1.5\n"
+            "  LABEL : STRING = \"ok\"\n  OWNERS : LIST = [\"semcod\"]\nEND\n"
+            "PROJECTION P1\n  SCHEMA = \"wellmanifest.registry/fleet-policy/v1\"\n  OUTPUT = \"out.json\"\nEND\n"
+        )
+        self.assertEqual("wellmanifest.registry/spec/v1", compile_registry_spec(ok_spec)["schema"])
+
 
 if __name__ == "__main__":
     unittest.main()
