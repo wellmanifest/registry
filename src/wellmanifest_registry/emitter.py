@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
-from .adapters import collect_source_digests, load_source_candidates
+from .adapters import collect_sources_and_digests
 from .evaluator import evaluate_spec
 from .parser import RegistryError, compile_registry_spec
 
@@ -86,6 +86,8 @@ def run_registry_pipeline(
     root: Path | None = None,
     write: bool = False,
     check: bool = False,
+    preloaded_candidates: dict[str, list[dict[str, Any]]] | None = None,
+    preloaded_source_tracking: tuple[list[dict[str, str]], str] | None = None,
 ) -> dict[str, Any]:
     spec_text = spec_path.read_text(encoding="utf-8")
     spec = compile_registry_spec(spec_text)
@@ -95,16 +97,19 @@ def run_registry_pipeline(
     except ValueError:
         spec_rel = spec_path.name
 
-    candidates_by_source: dict[str, list[dict[str, Any]]] = {}
-    for source in spec["sources"]:
-        candidates_by_source[source["id"]] = load_source_candidates(source, base_root)
+    source_tracking_cache: tuple[list[dict[str, str]], str] | None = preloaded_source_tracking
+    if preloaded_candidates is not None:
+        candidates_by_source = preloaded_candidates
+    else:
+        candidates_by_source, digest_list, source_fp = collect_sources_and_digests(spec, base_root)
+        if source_tracking_cache is None:
+            source_tracking_cache = (digest_list, source_fp)
 
     evaluated = evaluate_spec(spec, candidates_by_source)
     outputs_report: list[dict[str, Any]] = []
     has_workspace_ci = any(
         str(src.get("adapter") or "").startswith("workspace-ci") for src in spec.get("sources", [])
     )
-    source_tracking_cache: tuple[list[dict[str, str]], str] | None = None
 
     for proj in spec["projections"]:
         pid = proj["id"]
@@ -171,7 +176,8 @@ def run_registry_pipeline(
         )
         if track_sources:
             if source_tracking_cache is None:
-                source_tracking_cache = collect_source_digests(spec, base_root)
+                _, digest_list, source_fp = collect_sources_and_digests(spec, base_root)
+                source_tracking_cache = (digest_list, source_fp)
             source_digests, source_fingerprint = source_tracking_cache
             sidecar["sourceFingerprint"] = source_fingerprint
             sidecar["sourceDigests"] = source_digests

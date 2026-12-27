@@ -12,7 +12,7 @@ import re
 import time
 from typing import Any
 
-from .adapters import collect_source_digests
+from .adapters import collect_sources_and_digests
 from .parser import RegistryError, compile_registry_spec
 
 _ISO_DURATION_RE = re.compile(
@@ -394,7 +394,19 @@ def resolve_projection_report(
         _parse_iso_duration_seconds(str(declared_ttl))
         # REG-DYN-001 requires freshness for live, source-tracked projections.
         check_ttl = check_ttl or track_sources
-    _, live_fp = collect_source_digests(spec, base_root)
+
+    preloaded_candidates: dict[str, list[dict[str, Any]]] | None = None
+    preloaded_digests: list[dict[str, str]] | None = None
+    live_fp: str | None = None
+
+    def _ensure_live_sources() -> tuple[dict[str, list[dict[str, Any]]], list[dict[str, str]], str]:
+        nonlocal preloaded_candidates, preloaded_digests, live_fp
+        if preloaded_candidates is None or preloaded_digests is None or live_fp is None:
+            preloaded_candidates, preloaded_digests, live_fp = collect_sources_and_digests(spec, base_root)
+        return preloaded_candidates, preloaded_digests, live_fp
+
+    if track_sources:
+        _ensure_live_sources()
 
     cache_hit = False
     if not force and not out_path.is_symlink() and out_path.is_file():
@@ -412,9 +424,17 @@ def resolve_projection_report(
             meta = verified["meta"]
             if meta.get("specSha256") == spec["spec_sha256"] and verified["doc"].get("ttl") == declared_ttl:
                 if track_sources:
-                    cache_hit = meta.get("sourceFingerprint") == live_fp
+                    _, expected_digests, expected_fp = _ensure_live_sources()
+                    cache_hit = (
+                        meta.get("sourceFingerprint") == expected_fp
+                        and meta.get("sourceDigests") == expected_digests
+                    )
                 elif meta.get("sourceFingerprint") is not None:
-                    cache_hit = meta.get("sourceFingerprint") == live_fp
+                    _, expected_digests, expected_fp = _ensure_live_sources()
+                    cache_hit = (
+                        meta.get("sourceFingerprint") == expected_fp
+                        and meta.get("sourceDigests") == expected_digests
+                    )
                 else:
                     run_registry_pipeline(spec_file, root=base_root, write=False, check=True)
                     cache_hit = True
@@ -422,17 +442,45 @@ def resolve_projection_report(
             cache_hit = False
 
     if not cache_hit:
-        run_registry_pipeline(spec_file, root=base_root, write=True, check=False)
+        pre_tracking = (preloaded_digests, live_fp) if (preloaded_digests is not None and live_fp is not None) else None
+        run_registry_pipeline(
+            spec_file,
+            root=base_root,
+            write=True,
+            check=False,
+            preloaded_candidates=preloaded_candidates,
+            preloaded_source_tracking=pre_tracking,
+        )
 
-    projection = load_projection(
+    verified_final = verify_projection(
         out_path,
         root=base_root,
         spec_path=spec_file,
         expected_target_schema=expected_target_schema,
         verify_extra_artifacts=True,
-        check_sources=track_sources,
+        check_sources=False,
         check_ttl=bool(check_ttl and cache_hit),
         now=now,
+    )
+    doc = verified_final["doc"]
+    meta = verified_final["meta"]
+    if track_sources:
+        _, expected_digests, expected_fp = _ensure_live_sources()
+        if meta.get("sourceFingerprint") != expected_fp or meta.get("sourceDigests") != expected_digests:
+            raise RegistryError("REG-DRIFT-001", "sourceFingerprint/sourceDigests mismatch after resolve")
+    projection = RegistryProjection(
+        projection_id=str(doc["projection_id"]),
+        target_schema=str(doc["target_schema"]),
+        source_dsl=str(doc["source_dsl"]),
+        spec_sha256=str(meta["specSha256"]),
+        artifact_sha256=str(meta["artifactSha256"]),
+        semantic_sha256=str(meta["semanticSha256"]),
+        entry_count=int(doc["entry_count"]),
+        ttl=doc.get("ttl"),
+        entries=tuple(deepcopy(entry) for entry in doc["entries"]),
+        extra_artifacts=tuple(deepcopy(item) for item in (meta.get("extraArtifacts") or [])),
+        authority=str(doc["authority"]),
+        grants_execution_authority=bool(doc["grants_execution_authority"]),
     )
     return {
         "projection": projection,
