@@ -1,0 +1,5 @@
+integrations:
+  github:
+    repo: wellmanifest/registry
+    sync:
+      enqueue_on_done: true
