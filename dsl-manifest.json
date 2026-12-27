@@ -41,7 +41,7 @@
     {
       "path": "spec/REGISTRY_STANDARD.md",
       "role": "normative-source",
-      "digest": "sha256:bac830322d76281456eca22fe829b0788ff614d164996e27ba1af839cfea3e5d"
+      "digest": "sha256:7c255eec097cd34e8125ebc0841ec9bb19b5d77bed2d250aa14efbcd8aa41b13"
     },
     {
       "path": "spec/registry-dsl.v1.gbnf",
@@ -66,7 +66,7 @@
     {
       "path": "standard/registry_check.py",
       "role": "parser-contract",
-      "digest": "sha256:a960d3503d0c5b892f16823e49fbba5077578a174c3efeff92d868c824ca91ab"
+      "digest": "sha256:fbc51355b43d73f307f035e2861ae5cf64e306185200341f1c0101ffe617f4fd"
     },
     {
       "path": "js/registry-check.mjs",

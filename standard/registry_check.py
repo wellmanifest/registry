@@ -68,6 +68,19 @@ def _strip_comment(line: str) -> str:
     return line
 
 
+def _has_symlink_component(path: Path, root: Path) -> bool:
+    """Return True if path or any ancestor below root is a symlink."""
+    current = path
+    root_abs = Path(os.path.abspath(root))
+    while True:
+        if current.is_symlink():
+            return True
+        if Path(os.path.abspath(current)) == root_abs or current == current.parent:
+            break
+        current = current.parent
+    return False
+
+
 def _scan_dsl_security(source: str) -> None:
     if source.startswith("\ufeff") or "\r" in source or "\t" in source:
         raise RegistryCheckError("REG-SYNTAX-001", "BOM, CR, and tab characters are forbidden in registry DSL.")
@@ -97,6 +110,8 @@ def parse_registry_spec_summary(source: str) -> dict[str, Any]:
 
     sources: list[dict[str, str]] = []
     projections: list[dict[str, str]] = []
+    profile_ids: set[str] = set()
+    apply_profiles: list[str] = []
     seen_blocks: set[tuple[str, str]] = set()
     field_re = re.compile(r"(" + SYMBOL + r")(?:\s+:\s+(\w+))?\s*=\s*(.+)")
 
@@ -105,6 +120,9 @@ def parse_registry_spec_summary(source: str) -> dict[str, Any]:
         ln = lines[idx]
         m = re.fullmatch(r"(SOURCE|PROJECTION|PROFILE|DEFAULTS) (" + STABLE_ID + r")", ln)
         if not m:
+            pm = re.fullmatch(r"DO\s+APPLY_PROFILE\s+(?:PROFILE\s*=\s*)?(" + STABLE_ID + r")(?:\s+WHEN\s+.+)?", ln)
+            if pm:
+                apply_profiles.append(pm.group(1))
             idx += 1
             continue
         bkind, bid = m.group(1), m.group(2)
@@ -146,11 +164,27 @@ def parse_registry_spec_summary(source: str) -> dict[str, Any]:
             schema_raw = fields.get("SCHEMA", "").strip('"')
             output_raw = fields.get("OUTPUT", "").strip('"')
             format_raw = fields.get("FORMAT", '"repo-json@1"').strip('"')
+            refresh_raw = fields.get("REFRESH", "").strip('"')
             if not schema_raw or not output_raw:
                 raise RegistryCheckError("REG-SPEC-002", f"PROJECTION {bid} requires SCHEMA and OUTPUT.")
             if format_raw not in VALID_FORMATS:
                 raise RegistryCheckError("REG-SPEC-002", f"PROJECTION {bid} has unsupported FORMAT {format_raw!r}.")
-            projections.append({"id": bid, "schema": schema_raw, "output": output_raw, "format": format_raw})
+            projections.append(
+                {
+                    "id": bid,
+                    "schema": schema_raw,
+                    "output": output_raw,
+                    "format": format_raw,
+                    "refresh": refresh_raw,
+                }
+            )
+
+        elif bkind == "PROFILE":
+            profile_ids.add(bid)
+
+    for target_profile in apply_profiles:
+        if target_profile not in profile_ids:
+            raise RegistryCheckError("REG-SPEC-002", f"APPLY_PROFILE references unknown profile {target_profile!r}.")
 
     if not sources:
         raise RegistryCheckError("REG-SPEC-001", "registry policy requires at least one SOURCE block.")
@@ -217,11 +251,11 @@ def check_spec_and_projections(spec_path: Path, root: Path) -> list[dict[str, st
         out_rel = proj["output"]
         raw_out = base_root / out_rel
         raw_meta = base_root / (out_rel + ".meta.json")
-        if raw_out.is_symlink() or raw_meta.is_symlink():
+        if _has_symlink_component(raw_out, root) or _has_symlink_component(raw_meta, root):
             findings.append(
                 {
                     "code": "REG-SEC-001",
-                    "message": f"{out_rel}: symlinked projection or sidecar is forbidden.",
+                    "message": f"{out_rel}: symlinked projection, sidecar, or ancestor directory is forbidden.",
                     "path": out_rel,
                     "remediation": f"Remove symlink and regenerate {out_rel} from {rel_spec}.",
                 }
@@ -250,6 +284,16 @@ def check_spec_and_projections(spec_path: Path, root: Path) -> list[dict[str, st
             )
             continue
         if not out_path.is_file() or not meta_path.is_file():
+            out_parts = Path(out_rel).parts
+            is_runtime_cache = (
+                proj.get("refresh") == "on-source-change"
+                and len(out_parts) >= 3
+                and out_parts[:2] == (".subactor", "cache")
+                and not out_path.exists()
+                and not meta_path.exists()
+            )
+            if is_runtime_cache:
+                continue
             findings.append(
                 {
                     "code": "REG-DRIFT-001",
@@ -341,11 +385,11 @@ def check_spec_and_projections(spec_path: Path, root: Path) -> list[dict[str, st
 
         for extra in meta_doc.get("extraArtifacts", []):
             raw_epath = base_root / str(extra.get("path", ""))
-            if raw_epath.is_symlink():
+            if _has_symlink_component(raw_epath, base_root):
                 findings.append(
                     {
                         "code": "REG-SEC-001",
-                        "message": f"{extra.get('path')}: symlinked extra artifact is forbidden.",
+                        "message": f"{extra.get('path')}: symlinked extra artifact or ancestor directory is forbidden.",
                         "path": str(extra.get("path", out_rel)),
                         "remediation": f"Rebuild artifacts from {rel_spec}.",
                     }
@@ -400,11 +444,11 @@ def check_spec_and_projections(spec_path: Path, root: Path) -> list[dict[str, st
                     if srel.startswith("repo:"):
                         continue
                     raw_spath = base_root / srel
-                    if raw_spath.is_symlink():
+                    if _has_symlink_component(raw_spath, base_root):
                         findings.append(
                             {
                                 "code": "REG-SEC-001",
-                                "message": f"{srel}: symlinked tracked source is forbidden.",
+                                "message": f"{srel}: symlinked tracked source or ancestor directory is forbidden.",
                                 "path": srel,
                                 "remediation": f"Replace symlink {srel} with a regular file.",
                             }
@@ -530,6 +574,35 @@ def _self_test() -> int:
         assert any(f["code"] == "REG-SEC-001" for f in sym)
         proj_path.unlink()
         proj_path.write_bytes(proj_bytes)
+
+        # Symlinked ancestor directory pointing inside root -> REG-SEC-001
+        real_dir = root / "real_out"
+        real_dir.mkdir(parents=True, exist_ok=True)
+        link_dir = root / "link_out"
+        os.symlink(real_dir, link_dir)
+        assert _has_symlink_component(link_dir / "p1.json", root) is True
+        link_dir.unlink()
+        real_dir.rmdir()
+
+        # Unknown APPLY_PROFILE -> REG-SPEC-002
+        bad_profile_spec = spec_text + "RULE R1\nWHEN ENTRY.ID != \"\"\nDO APPLY_PROFILE MISSING_PROFILE\n"
+        try:
+            parse_registry_spec_summary(bad_profile_spec)
+        except RegistryCheckError as exc:
+            assert exc.code == "REG-SPEC-002"
+        else:
+            raise AssertionError("expected REG-SPEC-002 for unknown APPLY_PROFILE")
+
+        # Runtime on-source-change cache under .subactor/cache/ may be absent before first resolve
+        cache_spec = root / "cache.registry.policy"
+        cache_spec.write_text(
+            'DOCUMENT CACHE_TEST\nVERSION 1\nMODE STRICT\n'
+            'SOURCE S1\n  KIND = "fleet-policy"\n  ADAPTER = "workspace-ci@v1"\nEND\n'
+            'PROJECTION P1\n  SCHEMA = "wellmanifest.registry/fleet-policy/v1"\n'
+            '  OUTPUT = ".subactor/cache/validator-fleet/live.json"\n  REFRESH = "on-source-change"\nEND\n',
+            encoding="utf-8",
+        )
+        assert check_spec_and_projections(cache_spec, root) == []
 
         # Secret rejection
         spec_path.write_text(spec_text + 'SECRET_TEST = "sk-1234567890abcdefghij"\n', encoding="utf-8")
