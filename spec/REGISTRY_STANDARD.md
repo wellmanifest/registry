@@ -54,14 +54,25 @@ normative when written in uppercase.
   `APPLY_PROFILE` / `DO SET`) MUST remain catalog-only (`REG-AUTH-001`), derive
   explicit `required_checks` / `allowed_base_branches` without hardcoding
   per-repository lists when covered by account/group rules, and reject symlinked
-  workspaces or inline secrets (`REG-SEC-001`).
+  workspaces (including symlinked ancestor directories pointing inside root) or
+  inline secrets (`REG-SEC-001`). When `ONEDEV_CONFIG` is declared, a missing
+  file MUST fail closed (`REG-DRIFT-001`), and `exclude` lists on `accounts` /
+  `account_groups` MUST be respected. `DO APPLY_PROFILE <ID>` references MUST
+  resolve to a declared `PROFILE` block (`REG-SPEC-002`).
 - **`REG-DYN-001` (Dynamic Source-Fingerprint Freshness & Live Resolution)**:
   When a projection declares `REFRESH = "on-source-change"` / `TRACK_SOURCES = TRUE`
   or consumes a dynamic `workspace-ci@v1` source, its `.meta.json` sidecar MUST
   record canonical `sourceDigests` and `sourceFingerprint`. Runtime consumers
   calling `resolve_projection` or `verify_projection(..., check_sources=True, check_ttl=True)`
   MUST fail closed or atomically recompile from the SSOT DSL whenever tracked
-  sources, DSL digest, or ISO-8601 `TTL` drift.
+  sources, DSL digest, or ISO-8601 `TTL` drift. Implementations SHOULD collect
+  source candidates and SHA-256 digests in a single pass per resolution rather
+  than re-scanning the workspace multiple times.
+
+This pack is a conforming consumer profile of `wellmanifest/policy-dsl` v1.1
+(`POLICY "wellmanifest.registry/policy/v1"`). Concrete literal/list values in
+typed block fields (`KEY : TYPE = expr`) MUST match their declared `TYPE`
+(`REG-SPEC-002`).
 
 ## 2. Evaluation Precedence
 
