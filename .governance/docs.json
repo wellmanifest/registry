@@ -1,0 +1,7 @@
+{
+  "schema": "wellmanifest.docs/adoption/v1",
+  "repository": "wellmanifest/registry",
+  "standard": "wellmanifest/docs",
+  "source_revision": "3c44d73f5c8c80d4db7c46777b9fc82439343d3f",
+  "policy_sha256": "40744f7fadc83d1b38ddd370f6dabd7de13d7b0ee718aaad79057a929b4c1239"
+}
