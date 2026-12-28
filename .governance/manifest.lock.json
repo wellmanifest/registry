@@ -57,13 +57,13 @@
     ".governance/error/GOV-WORKTREE-OVERLAP.md": "90272bdfb5c92b67b8a0801537a2cf6705322964bad37c84d0199c30e3a9105c",
     ".governance/error/README.md": "e8486dd29f52ca3fee96ed6881a62c38141864cde5aa1adea2b16d22b2feefaa",
     ".governance/generate_required_checks.py": "41e71941caf9e8f48d8de585b084282ec3c91ee35db938b09c5cd1e80b298175",
-    ".governance/governance_check.py": "8e9bd42a3406f97a0cc84366b93eba6927df3cbc70907da9f4976c599d998882",
+    ".governance/governance_check.py": "3b5050c782ef098914b84b640309247bc12478138656b39614bb519bbaeca8fa",
     ".governance/idle_takeover.py": "5de0e1ea77f15165b111abc91dfe0fe560dd3251dcaf7f883cb3afbec64a1691",
     ".governance/intent.schema.json": "b0a75ee7b580425fd453a0bb93bfbd442930dadec625aef48bebae18e8e963a9",
     ".governance/legacy_terminal_retirement.py": "835473ce9025ae64448f98eeddb7a4ae481fb12cd6ef82f86b4773812c951ce1",
     ".governance/lock.schema.json": "ad80c98f800a4a3310870336dcdaf0aa689cc4988f71084d25d76bea2df1242f",
     ".governance/managed-copies.json": "e2037c92653ae0c7c886c48cd9ffa22034240cd25391732504ee6c8467db19da",
-    ".governance/manifest.base.json": "c3f39f64ea771f024837ee97170bd2bb3bc70e4a9988abe53114d42bc0360e50",
+    ".governance/manifest.base.json": "aab1abb5e2be0a7a58cecb5ece1807d0019301f0dfc4ff812922fb3e686fbb3c",
     ".governance/manifest.schema.json": "2194aa771caa7d84d2f4b5b8bdd5b7c06182ffcd0cb910a86a8228326967a9da",
     ".governance/owner_handoff.py": "3eb6d07b96106e8c6042a815a6133bf24aba510dc7b84cb476f6a453241e31d3",
     ".governance/package-manifest.json": "d3505f0d4c3dd7034612dc5ce07473245aab4f17aad4a1a0c602866cccae794c",
@@ -123,7 +123,7 @@
     "GEMINI.md": "f72a35f8a888b1727f4829fa33410e75a1e830a363cc7bf7c465e5c519535725",
     "project/governance-check.bat": "5ece7d85b011a1421bea0b6a5359a9b95ab878c96254f8143979cbcd5adaf76a",
     "project/governance-check.sh": "961deddc05c5cbecbaf72a76503ed6bba94ea2b9096ea83381fb7365932a9ca8",
-    "project/new-ticket.sh": "44cf8f424926647e0cb576bdb0f1b3161e85dbc8cf418e0a96d4cf706567f7e8",
+    "project/new-ticket.sh": "90e78b9013236c5873934d1c692e6340ff5d9228a2d8474c9b103cb72c10e8ed",
     "project/readme.sh": "21474eb3aafc34b36eed596e785c5e2bb4fefed0b13c2bd2e617f3269ec3fe9a",
     "scripts/install-agent-hosts.sh": "380e0e7eebffaa1c8d17f5a53afb0cbd02960eb6f6478bf1736664f6080033b6",
     "scripts/runtime.sh": "057d6b06de069f57abfdcad8e53c784c651bab7787c7a30053c8243aca8a5c34",
@@ -135,7 +135,7 @@
     "id": "wellmanifest/new-project",
     "publicationStatus": "published",
     "sourceRepository": "wellmanifest/new-project",
-    "sourceRevision": "33d67ac97fd9bd9c8bf6a9a0acaebf119d30e818",
-    "version": "0.20.185"
+    "sourceRevision": "e7895913f0be893087defc5517ccdee5f36a7b0f",
+    "version": "0.20.187"
   }
 }

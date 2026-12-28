@@ -1130,10 +1130,10 @@ refs_highest() {
 # terminal ticket number that governance_check.py resolves as inactive.
 terminal_receipts_highest() {
   local resolver candidates=()
-  candidates=(.governance/ticket_activity.py scripts/ticket_activity.py)
-  if [[ -n "$STANDARD_ADOPTION_PLAN" ]]; then
-    candidates+=("$ALLOCATOR_PACKAGE_ROOT/scripts/ticket_activity.py")
+  if [[ -n "$STANDARD_ADOPTION_PLAN" && -n "${ALLOCATOR_PACKAGE_ROOT:-}" ]]; then
+    candidates=("$ALLOCATOR_PACKAGE_ROOT/scripts/ticket_activity.py")
   fi
+  candidates+=(.governance/ticket_activity.py scripts/ticket_activity.py)
   for resolver in "${candidates[@]}"; do
     [[ -f "$resolver" && ! -L "$resolver" ]] && break
   done
