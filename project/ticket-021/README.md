@@ -13,7 +13,11 @@ documentation consumer for existing Registry compiler, Policy DSL, artifact URIs
 and project-ssot. Scope covers public Markdown, inert SVG, portable catalog,
 selective regeneration, migration tests and read-only checks. Keep default
 compilation, adapters and all protected paths unchanged. No Atlas writes, HID
-models, publication, account effects or merge. Consumer has separate scope.
+models, account changes or releases. Consumer has separate scope.
+
+On 2026-12-29 the owner authorized this change for protected review and
+merge into `main`. The independent Validator must approve the exact head.
+The request excludes releases and deployment.
 
 ## Acceptance criteria
 
