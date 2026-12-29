@@ -1,9 +1,11 @@
-"""Tests for read-only cross-repo 3-URN registry resolver (GAP-REG-RESOLVE-001)."""
+"""Tests for read-only cross-repo 3-URN registry resolver and DockURI parity adapter."""
 
 from __future__ import annotations
 
 import copy
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
@@ -12,10 +14,16 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from wellmanifest_registry.cross_repo import (
+    DOCKURI_MANIFEST_SCHEMA,
+    PARITY_REPORT_SCHEMA,
     PLANFILE_RECONCILE_OPERATIONS,
     RESOLVER_SCHEMA,
+    adapt_dockuri_manifest,
+    compare_resolver_outputs,
     load_and_resolve_cross_repo,
+    load_and_resolve_dockuri_manifests,
     resolve_cross_repo_registry,
+    resolve_dockuri_manifests_via_registry,
     validate_three_urn_binding,
 )
 from wellmanifest_registry.parser import RegistryError
@@ -66,6 +74,43 @@ def _binding(op_name: str, repo: str, **overrides: Any) -> dict[str, Any]:
         "runtime_ref": f"proc://{repo}/{op_name}/v1",
         "version": "1.0.0",
         "effects": ["read"],
+    }
+    doc.update(overrides)
+    return doc
+
+
+def _dockuri_op(
+    op_id: str,
+    app: str,
+    *,
+    effects: list[str] | None = None,
+    runtime_ref: str = "standard/reference.py:validate",
+    uri: str | None = None,
+) -> dict[str, Any]:
+    return {
+        "id": op_id,
+        "name": op_id,
+        "uri": uri or f"proc://{app}/{op_id.replace('_', '-')}/v1",
+        "effects": effects if effects is not None else ["pure"],
+        "runtimeRef": runtime_ref,
+        "inputSchema": {"type": "object"},
+        "outputSchema": {"type": "object"},
+    }
+
+
+def _dockuri_manifest(
+    app: str,
+    repo: str,
+    operations: list[dict[str, Any]],
+    **overrides: Any,
+) -> dict[str, Any]:
+    doc: dict[str, Any] = {
+        "schema": DOCKURI_MANIFEST_SCHEMA,
+        "app": app,
+        "repository": repo,
+        "authority": "catalog_only_no_execution_grant",
+        "grants_execution_authority": False,
+        "operations": operations,
     }
     doc.update(overrides)
     return doc
@@ -195,18 +240,23 @@ class CrossRepoResolverTests(unittest.TestCase):
         )
         self.assertIn("REG-XREPO-URN", {f["code"] for f in validate_three_urn_binding(collide)})
 
+        out_collide = _binding(
+            "op",
+            "owner/repo",
+            output_schema_urn="urn:wellmanifest:schema:op:v1",
+        )
+        self.assertIn("REG-XREPO-URN", {f["code"] for f in validate_three_urn_binding(out_collide)})
+
         bad_meta = _binding("op", "not-a-repo", version="v1")
         codes = {f["code"] for f in validate_three_urn_binding(bad_meta)}
         self.assertIn("REG-XREPO-SHAPE", codes)
 
     def test_enforces_read_only_effects_and_zero_execution_authority(self) -> None:
-        # Binding declares write effect -> INVALID.
         write_binding = _binding("resolve_registry", "semcod/planfile", effects=["write"])
         res_b = resolve_cross_repo_registry([self.planfile_proj], [write_binding])
         self.assertEqual(res_b["status"], "INVALID")
         self.assertIn("REG-XREPO-EFFECT", {f["code"] for f in res_b["results"][0]["findings"]})
 
-        # Projection entry declares execute effect -> INVALID.
         exec_proj = _projection(
             "BAD_PROJ",
             [_entry("resolve_registry", "semcod/planfile", effects=["execute"])],
@@ -215,21 +265,18 @@ class CrossRepoResolverTests(unittest.TestCase):
         self.assertEqual(res_e["status"], "INVALID")
         self.assertIn("REG-XREPO-EFFECT", {f["code"] for f in res_e["results"][0]["findings"]})
 
-        # Projection claiming execution authority raises RegistryError.
         bad_auth = _projection("AUTH_PROJ", [], grants_execution_authority=True)
         with self.assertRaises(RegistryError) as caught:
             resolve_cross_repo_registry([bad_auth], [])
         self.assertEqual(caught.exception.code, "REG-XREPO-AUTH")
 
     def test_idempotent_dedupe_and_cross_projection_conflicts(self) -> None:
-        # Duplicate identical binding is idempotent.
         res_ok = resolve_cross_repo_registry(
             [self.planfile_proj], [self.bindings[0], copy.deepcopy(self.bindings[0])]
         )
         self.assertEqual(res_ok["status"], "COMPLETE")
         self.assertEqual(res_ok["counts"]["deduped_bindings"], 1)
 
-        # Conflicting content_sha256 for same URI across two projections -> CONFLICT.
         alt_proj = _projection(
             "PLANFILE_ALT",
             [_entry("resolve_registry", "semcod/planfile", sha_char="f")],
@@ -239,13 +286,220 @@ class CrossRepoResolverTests(unittest.TestCase):
         self.assertEqual(res_conf["status"], "CONFLICT")
         self.assertEqual(res_conf["counts"]["conflicts"], 1)
 
-        # Conflicting bindings for same logical_name -> CONFLICT.
         alt_binding = _binding("resolve_registry", "semcod/planfile", version="2.0.0")
         res_bconf = resolve_cross_repo_registry(
             [self.planfile_proj], [self.bindings[0], alt_binding]
         )
         self.assertEqual(res_bconf["status"], "CONFLICT")
         self.assertEqual(res_bconf["counts"]["conflicts"], 1)
+
+    def test_adapt_and_resolve_dockuri_manifests_happy_path_and_gaps(self) -> None:
+        manifests = [
+            _dockuri_manifest(
+                "semcod-planfile",
+                "semcod/planfile",
+                [
+                    _dockuri_op("read_ticket_proposals", "semcod-planfile", effects=["read"]),
+                    _dockuri_op("compare_three_snapshots", "semcod-planfile", effects=["pure"]),
+                ],
+            ),
+            _dockuri_manifest(
+                "wellmanifest-urg",
+                "https://github.com/wellmanifest/urg",
+                [_dockuri_op("read_evidence_gaps", "wellmanifest-urg", effects=["pure"])],
+            ),
+        ]
+        res = resolve_dockuri_manifests_via_registry(manifests)
+        self.assertEqual(res["status"], "COMPLETE")
+        self.assertEqual(res["counts"]["resolved"], 3)
+        self.assertEqual(res["adapted_manifest_count"], 2)
+        self.assertFalse(res["grants_execution_authority"])
+        self.assertFalse(res["end_to_end_verified"])
+        self.assertEqual(res["production_gate"], "HOLD")
+
+        by_name = {item["logical_name"]: item for item in res["results"]}
+        self.assertEqual(by_name["read_evidence_gaps"]["repository"], "wellmanifest/urg")
+        self.assertEqual(
+            by_name["read_evidence_gaps"]["logic_urn"],
+            "urn:wellmanifest:logic:wellmanifest-urg:read-evidence-gaps:v1",
+        )
+        self.assertEqual(
+            by_name["read_evidence_gaps"]["schema_urn"],
+            "urn:wellmanifest:schema:wellmanifest-urg:read-evidence-gaps:input:v1",
+        )
+        self.assertEqual(
+            by_name["read_evidence_gaps"]["output_schema_urn"],
+            "urn:wellmanifest:schema:wellmanifest-urg:read-evidence-gaps:output:v1",
+        )
+        self.assertEqual(by_name["read_evidence_gaps"]["effects"], ["pure"])
+
+        partial = resolve_dockuri_manifests_via_registry(
+            manifests, required_operations=["read_evidence_gaps", "missing_op"], allow_partial_gaps=True
+        )
+        self.assertEqual(partial["status"], "PARTIAL_WITH_GAPS")
+        self.assertEqual(partial["counts"]["gaps"], 1)
+
+        blocked = resolve_dockuri_manifests_via_registry(
+            manifests, required_operations=["read_evidence_gaps", "missing_op"], allow_partial_gaps=False
+        )
+        self.assertEqual(blocked["status"], "BLOCKED_BY_GAPS")
+
+    def test_dockuri_adapter_rejects_authority_secrets_http_unsafe_effects_and_limits(self) -> None:
+        bad_auth = _dockuri_manifest("app", "owner/repo", [], grants_execution_authority=True)
+        proj, _, findings = adapt_dockuri_manifest(bad_auth)
+        self.assertIsNone(proj)
+        self.assertIn("REG-XREPO-AUTH", {f["code"] for f in findings})
+
+        bad_effect = _dockuri_manifest(
+            "app", "owner/repo", [_dockuri_op("mut_op", "app", effects=["write"])]
+        )
+        res_eff = resolve_dockuri_manifests_via_registry([bad_effect])
+        self.assertEqual(res_eff["status"], "INVALID")
+        self.assertIn("REG-XREPO-EFFECT", {f["code"] for f in res_eff["adapter_findings"]})
+
+        bad_http = _dockuri_manifest(
+            "app",
+            "owner/repo",
+            [_dockuri_op("web_op", "app", uri="https://example.com/op")],
+        )
+        _, _, http_findings = adapt_dockuri_manifest(bad_http)
+        self.assertIn("REG-XREPO-HTTP", {f["code"] for f in http_findings})
+
+        bad_rt = _dockuri_manifest(
+            "app",
+            "owner/repo",
+            [_dockuri_op("trav_op", "app", runtime_ref="../escape.py:run")],
+        )
+        _, _, rt_findings = adapt_dockuri_manifest(bad_rt)
+        self.assertIn("REG-XREPO-SHAPE", {f["code"] for f in rt_findings})
+
+        # Dynamically construct synthetic secret-like values to avoid literal prefixes in source.
+        fake_val = "sk" + "-" + "AbCdEf123456"
+        secret_val_doc = _dockuri_manifest(
+            "app", "owner/repo", [_dockuri_op("sec_op", "app")], description=fake_val
+        )
+        proj_s, _, sec_findings = adapt_dockuri_manifest(secret_val_doc)
+        self.assertIsNone(proj_s)
+        self.assertIn("REG-XREPO-SECRET", {f["code"] for f in sec_findings})
+
+        secret_key_doc = _dockuri_manifest("app", "owner/repo", [], api_token="abc")
+        proj_k, _, key_findings = adapt_dockuri_manifest(secret_key_doc)
+        self.assertIsNone(proj_k)
+        self.assertIn("REG-XREPO-SECRET", {f["code"] for f in key_findings})
+
+        m1 = _dockuri_manifest("a", "owner/a", [_dockuri_op("op_a", "a")])
+        m2 = _dockuri_manifest("b", "owner/b", [_dockuri_op("op_b", "b")])
+        limit_m = resolve_dockuri_manifests_via_registry([m1, m2], max_manifests=1)
+        self.assertEqual(limit_m["status"], "INVALID")
+        self.assertIn("REG-XREPO-LIMIT", {f["code"] for f in limit_m["adapter_findings"]})
+
+        limit_op = resolve_dockuri_manifests_via_registry([m1, m2], max_operations=1)
+        self.assertEqual(limit_op["status"], "INVALID")
+        self.assertIn("REG-XREPO-LIMIT", {f["code"] for f in limit_op["adapter_findings"]})
+
+    def test_dockuri_adapter_surfaces_duplicate_uri_and_logical_name_conflicts(self) -> None:
+        shared_uri = "proc://shared/dup/v1"
+        m1 = _dockuri_manifest("a", "owner/a", [_dockuri_op("op_one", "a", uri=shared_uri)])
+        m2 = _dockuri_manifest("b", "owner/b", [_dockuri_op("op_two", "b", uri=shared_uri)])
+        dup_uri = resolve_dockuri_manifests_via_registry([m1, m2])
+        self.assertEqual(dup_uri["status"], "CONFLICT")
+        self.assertIn("REG-XREPO-CONFLICT", {c["code"] for c in dup_uri["conflicts"]})
+
+        n1 = _dockuri_manifest("a", "owner/a", [_dockuri_op("same_name", "a")])
+        n2 = _dockuri_manifest("b", "owner/b", [_dockuri_op("same_name", "b")])
+        dup_name = resolve_dockuri_manifests_via_registry([n1, n2])
+        self.assertEqual(dup_name["status"], "CONFLICT")
+        self.assertIn("REG-XREPO-CONFLICT", {c["code"] for c in dup_name["conflicts"]})
+
+    def test_load_and_resolve_dockuri_manifests_disk_safety(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            good_path = base / "dockuri.json"
+            good_path.write_text(
+                json.dumps(
+                    _dockuri_manifest("sample", "owner/sample", [_dockuri_op("read_x", "sample")])
+                ),
+                encoding="utf-8",
+            )
+            ok = load_and_resolve_dockuri_manifests([good_path])
+            self.assertEqual(ok["status"], "COMPLETE")
+            self.assertEqual(ok["counts"]["resolved"], 1)
+
+            link_path = base / "link.json"
+            link_path.symlink_to(good_path)
+            sym = load_and_resolve_dockuri_manifests([link_path])
+            self.assertEqual(sym["status"], "INVALID")
+            self.assertIn("REG-XREPO-IO", {f["code"] for f in sym["adapter_findings"]})
+
+            big = load_and_resolve_dockuri_manifests([good_path], max_file_bytes=16)
+            self.assertEqual(big["status"], "INVALID")
+            self.assertIn("REG-XREPO-LIMIT", {f["code"] for f in big["adapter_findings"]})
+
+            dup_path = base / "dup.json"
+            dup_path.write_text('{"schema": "x", "schema": "y"}', encoding="utf-8")
+            dup = load_and_resolve_dockuri_manifests([dup_path])
+            self.assertEqual(dup["status"], "INVALID")
+            self.assertIn("REG-XREPO-IO", {f["code"] for f in dup["adapter_findings"]})
+
+    def test_compare_resolver_outputs_parity_pass_diff_and_authority_violation(self) -> None:
+        manifest = _dockuri_manifest(
+            "wellmanifest-urg",
+            "wellmanifest/urg",
+            [_dockuri_op("read_evidence_gaps", "wellmanifest-urg", effects=["pure"])],
+        )
+        reg = resolve_dockuri_manifests_via_registry(
+            [manifest], required_operations=["read_evidence_gaps", "missing_op"]
+        )
+        urp = {
+            "operations": [
+                {
+                    "id": "read_evidence_gaps",
+                    "uri": "proc://wellmanifest-urg/read-evidence-gaps/v1",
+                    "effects": ["pure"],
+                    "urns": {
+                        "logic_urn": "urn:wellmanifest:logic:wellmanifest-urg:read-evidence-gaps:v1",
+                        "input_schema_urn": "urn:wellmanifest:schema:wellmanifest-urg:read-evidence-gaps:input:v1",
+                        "output_schema_urn": "urn:wellmanifest:schema:wellmanifest-urg:read-evidence-gaps:output:v1",
+                    },
+                }
+            ],
+            "unresolved_logical_names": ["missing_op"],
+            "logical_name_collisions": {},
+            "authority": False,
+            "auto_import": False,
+            "execution_allowed": False,
+            "acceptance_granted": False,
+            "production_gate": "HOLD",
+        }
+        pass_rep = compare_resolver_outputs(reg, urp)
+        self.assertEqual(pass_rep["schema"], PARITY_REPORT_SCHEMA)
+        self.assertEqual(pass_rep["status"], "PARITY_PASS")
+        self.assertEqual(pass_rep["matched_uris"], ["proc://wellmanifest-urg/read-evidence-gaps/v1"])
+        self.assertFalse(pass_rep["end_to_end_verified"])
+
+        # URN, effect, gap, and collision policy diffs.
+        urp_diff = copy.deepcopy(urp)
+        urp_diff["operations"][0]["urns"]["logic_urn"] = "urn:wellmanifest:logic:other:v1"
+        urp_diff["operations"][0]["effects"] = ["read"]
+        urp_diff["unresolved_logical_names"] = ["other_gap"]
+        urp_diff["logical_name_collisions"] = {
+            "shared_name": ["proc://a/shared-name/v1", "proc://b/shared-name/v1"]
+        }
+        diff_rep = compare_resolver_outputs(reg, urp_diff)
+        self.assertEqual(diff_rep["status"], "PARITY_DIFF")
+        self.assertEqual(len(diff_rep["urn_mismatches"]), 1)
+        self.assertEqual(len(diff_rep["effect_mismatches"]), 1)
+        self.assertEqual(diff_rep["gap_parity"]["registry_only"], ["missing_op"])
+        self.assertEqual(diff_rep["gap_parity"]["uriprocess_only"], ["other_gap"])
+        self.assertEqual(diff_rep["collision_policy_diff"][0]["logical_name"], "shared_name")
+
+        # Authority violation when uriprocess omits production_gate=HOLD or enables execution.
+        urp_auth = copy.deepcopy(urp)
+        urp_auth["execution_allowed"] = True
+        urp_auth["production_gate"] = "OPEN"
+        auth_rep = compare_resolver_outputs(reg, urp_auth)
+        self.assertEqual(auth_rep["status"], "AUTHORITY_VIOLATION")
+        self.assertIn("uriprocess_authority_boundary_violation", auth_rep["authority_findings"])
 
 
 if __name__ == "__main__":
