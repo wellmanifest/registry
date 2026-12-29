@@ -23,7 +23,15 @@
       },
       "outputSchema": {
         "type": "array",
-        "items": {"type": "object"}
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code", "detail"],
+          "properties": {
+            "code": {"type": "string"},
+            "detail": {"type": "string"}
+          }
+        }
       }
     },
     {
@@ -46,7 +54,150 @@
         }
       },
       "outputSchema": {
-        "type": "object"
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schema",
+          "status",
+          "projections_sha256",
+          "projections",
+          "results",
+          "conflicts",
+          "counts",
+          "authority",
+          "grants_execution_authority",
+          "auto_import"
+        ],
+        "properties": {
+          "schema": {"type": "string"},
+          "status": {
+            "type": "string",
+            "enum": ["COMPLETE", "PARTIAL_WITH_GAPS", "BLOCKED_BY_GAPS", "CONFLICT", "INVALID"]
+          },
+          "projections_sha256": {"type": "string"},
+          "projections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["projection_id", "target_schema", "semantic_sha256", "entry_count"],
+              "properties": {
+                "projection_id": {"type": "string"},
+                "target_schema": {"type": "string"},
+                "semantic_sha256": {"type": "string"},
+                "entry_count": {"type": "integer"}
+              }
+            }
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "logical_name",
+                    "status",
+                    "repository",
+                    "projection_id",
+                    "projection_semantic_sha256",
+                    "entry_id",
+                    "entry_uri",
+                    "entry_content_sha256",
+                    "process_urn",
+                    "logic_urn",
+                    "schema_urn",
+                    "output_schema_urn",
+                    "effects",
+                    "runtime_ref",
+                    "version"
+                  ],
+                  "properties": {
+                    "logical_name": {"type": "string"},
+                    "status": {"type": "string", "const": "RESOLVED"},
+                    "repository": {"type": "string"},
+                    "projection_id": {"type": "string"},
+                    "projection_semantic_sha256": {"type": "string"},
+                    "entry_id": {"type": ["string", "null"]},
+                    "entry_uri": {"type": ["string", "null"]},
+                    "entry_content_sha256": {"type": "string"},
+                    "process_urn": {"type": "string"},
+                    "logic_urn": {"type": "string"},
+                    "schema_urn": {"type": "string"},
+                    "output_schema_urn": {"type": ["string", "null"]},
+                    "effects": {
+                      "type": "array",
+                      "items": {"type": "string"}
+                    },
+                    "runtime_ref": {"type": "string"},
+                    "version": {"type": "string"}
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["logical_name", "status", "gap_code", "reason"],
+                  "properties": {
+                    "logical_name": {"type": "string"},
+                    "status": {"type": "string", "const": "GAP_UNRESOLVED"},
+                    "gap_code": {"type": ["string", "null"]},
+                    "reason": {"type": "string"}
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["logical_name", "status", "findings"],
+                  "properties": {
+                    "logical_name": {"type": ["string", "null"]},
+                    "status": {"type": "string", "enum": ["CONFLICT", "INVALID"]},
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["code", "detail"],
+                        "properties": {
+                          "code": {"type": "string"},
+                          "detail": {"type": "string"}
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["code", "key", "detail"],
+              "properties": {
+                "code": {"type": "string"},
+                "key": {"type": "string"},
+                "detail": {"type": "string"}
+              }
+            }
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["resolved", "gaps", "conflicts", "invalid", "deduped_bindings"],
+            "properties": {
+              "resolved": {"type": "integer"},
+              "gaps": {"type": "integer"},
+              "conflicts": {"type": "integer"},
+              "invalid": {"type": "integer"},
+              "deduped_bindings": {"type": "integer"}
+            }
+          },
+          "authority": {"type": "string", "const": "catalog_only_no_execution_grant"},
+          "grants_execution_authority": {"type": "boolean", "const": false},
+          "auto_import": {"type": "boolean", "const": false}
+        }
       }
     },
     {
@@ -69,7 +220,150 @@
         }
       },
       "outputSchema": {
-        "type": "object"
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schema",
+          "status",
+          "projections_sha256",
+          "projections",
+          "results",
+          "conflicts",
+          "counts",
+          "authority",
+          "grants_execution_authority",
+          "auto_import"
+        ],
+        "properties": {
+          "schema": {"type": "string"},
+          "status": {
+            "type": "string",
+            "enum": ["COMPLETE", "PARTIAL_WITH_GAPS", "BLOCKED_BY_GAPS", "CONFLICT", "INVALID"]
+          },
+          "projections_sha256": {"type": "string"},
+          "projections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["projection_id", "target_schema", "semantic_sha256", "entry_count"],
+              "properties": {
+                "projection_id": {"type": "string"},
+                "target_schema": {"type": "string"},
+                "semantic_sha256": {"type": "string"},
+                "entry_count": {"type": "integer"}
+              }
+            }
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "logical_name",
+                    "status",
+                    "repository",
+                    "projection_id",
+                    "projection_semantic_sha256",
+                    "entry_id",
+                    "entry_uri",
+                    "entry_content_sha256",
+                    "process_urn",
+                    "logic_urn",
+                    "schema_urn",
+                    "output_schema_urn",
+                    "effects",
+                    "runtime_ref",
+                    "version"
+                  ],
+                  "properties": {
+                    "logical_name": {"type": "string"},
+                    "status": {"type": "string", "const": "RESOLVED"},
+                    "repository": {"type": "string"},
+                    "projection_id": {"type": "string"},
+                    "projection_semantic_sha256": {"type": "string"},
+                    "entry_id": {"type": ["string", "null"]},
+                    "entry_uri": {"type": ["string", "null"]},
+                    "entry_content_sha256": {"type": "string"},
+                    "process_urn": {"type": "string"},
+                    "logic_urn": {"type": "string"},
+                    "schema_urn": {"type": "string"},
+                    "output_schema_urn": {"type": ["string", "null"]},
+                    "effects": {
+                      "type": "array",
+                      "items": {"type": "string"}
+                    },
+                    "runtime_ref": {"type": "string"},
+                    "version": {"type": "string"}
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["logical_name", "status", "gap_code", "reason"],
+                  "properties": {
+                    "logical_name": {"type": "string"},
+                    "status": {"type": "string", "const": "GAP_UNRESOLVED"},
+                    "gap_code": {"type": ["string", "null"]},
+                    "reason": {"type": "string"}
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["logical_name", "status", "findings"],
+                  "properties": {
+                    "logical_name": {"type": ["string", "null"]},
+                    "status": {"type": "string", "enum": ["CONFLICT", "INVALID"]},
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["code", "detail"],
+                        "properties": {
+                          "code": {"type": "string"},
+                          "detail": {"type": "string"}
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["code", "key", "detail"],
+              "properties": {
+                "code": {"type": "string"},
+                "key": {"type": "string"},
+                "detail": {"type": "string"}
+              }
+            }
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["resolved", "gaps", "conflicts", "invalid", "deduped_bindings"],
+            "properties": {
+              "resolved": {"type": "integer"},
+              "gaps": {"type": "integer"},
+              "conflicts": {"type": "integer"},
+              "invalid": {"type": "integer"},
+              "deduped_bindings": {"type": "integer"}
+            }
+          },
+          "authority": {"type": "string", "const": "catalog_only_no_execution_grant"},
+          "grants_execution_authority": {"type": "boolean", "const": false},
+          "auto_import": {"type": "boolean", "const": false}
+        }
       }
     },
     {
@@ -97,7 +391,136 @@
         }
       },
       "outputSchema": {
-        "type": "object"
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["doc", "meta", "summary"],
+        "properties": {
+          "doc": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "schema",
+              "projection_id",
+              "target_schema",
+              "authority",
+              "grants_execution_authority",
+              "source_dsl",
+              "spec_sha256",
+              "generated_by",
+              "ttl",
+              "entry_count",
+              "entries"
+            ],
+            "properties": {
+              "schema": {"type": "string", "const": "wellmanifest.registry/projection/v1"},
+              "projection_id": {"type": "string"},
+              "target_schema": {"type": "string"},
+              "authority": {"type": "string", "const": "catalog_only_no_execution_grant"},
+              "grants_execution_authority": {"type": "boolean", "const": false},
+              "source_dsl": {"type": "string"},
+              "spec_sha256": {"type": "string"},
+              "generated_by": {"type": "string"},
+              "ttl": {"type": ["string", "null"]},
+              "entry_count": {"type": "integer"},
+              "entries": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {"type": ["string", "number", "boolean", "array", "object", "null"]}
+                }
+              }
+            }
+          },
+          "meta": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "schema",
+              "projectionId",
+              "source",
+              "target",
+              "targetFormat",
+              "targetSchema",
+              "generator",
+              "specSha256",
+              "semanticSha256",
+              "artifactSha256",
+              "entryCount"
+            ],
+            "properties": {
+              "schema": {"type": "string", "const": "wellmanifest.registry/sidecar/v1"},
+              "projectionId": {"type": "string"},
+              "source": {"type": "string"},
+              "target": {"type": "string"},
+              "targetFormat": {"type": "string"},
+              "targetSchema": {"type": "string"},
+              "generator": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "version"],
+                "properties": {
+                  "name": {"type": "string"},
+                  "version": {"type": "string"}
+                }
+              },
+              "specSha256": {"type": "string"},
+              "semanticSha256": {"type": "string"},
+              "artifactSha256": {"type": "string"},
+              "entryCount": {"type": "integer"},
+              "extraArtifacts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["format", "path", "artifactSha256"],
+                  "properties": {
+                    "format": {"type": "string"},
+                    "path": {"type": "string"},
+                    "artifactSha256": {"type": "string"}
+                  }
+                }
+              },
+              "sourceFingerprint": {"type": ["string", "null"]},
+              "sourceDigests": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {"type": ["string", "number", "boolean", "array", "object", "null"]}
+                }
+              }
+            }
+          },
+          "summary": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "status",
+              "projectionId",
+              "targetSchema",
+              "sourceDsl",
+              "specSha256",
+              "semanticSha256",
+              "artifactSha256",
+              "entryCount",
+              "verifiedExtraArtifacts",
+              "verifiedSources",
+              "sourceFingerprint"
+            ],
+            "properties": {
+              "status": {"type": "string", "const": "REGISTRY-RUNTIME-PASS"},
+              "projectionId": {"type": "string"},
+              "targetSchema": {"type": "string"},
+              "sourceDsl": {"type": "string"},
+              "specSha256": {"type": "string"},
+              "semanticSha256": {"type": "string"},
+              "artifactSha256": {"type": "string"},
+              "entryCount": {"type": "integer"},
+              "verifiedExtraArtifacts": {"type": "integer"},
+              "verifiedSources": {"type": ["integer", "boolean"]},
+              "sourceFingerprint": {"type": ["string", "null"]}
+            }
+          }
+        }
       }
     },
     {
@@ -123,7 +546,89 @@
         }
       },
       "outputSchema": {
-        "type": "object"
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["projection", "summary"],
+        "properties": {
+          "projection": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "projection_id",
+              "target_schema",
+              "source_dsl",
+              "spec_sha256",
+              "artifact_sha256",
+              "semantic_sha256",
+              "entry_count",
+              "ttl",
+              "entries",
+              "extra_artifacts",
+              "authority",
+              "grants_execution_authority"
+            ],
+            "properties": {
+              "projection_id": {"type": "string"},
+              "target_schema": {"type": "string"},
+              "source_dsl": {"type": "string"},
+              "spec_sha256": {"type": "string"},
+              "artifact_sha256": {"type": "string"},
+              "semantic_sha256": {"type": "string"},
+              "entry_count": {"type": "integer"},
+              "ttl": {"type": ["string", "null"]},
+              "entries": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {"type": ["string", "number", "boolean", "array", "object", "null"]}
+                }
+              },
+              "extra_artifacts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["format", "path", "artifactSha256"],
+                  "properties": {
+                    "format": {"type": "string"},
+                    "path": {"type": "string"},
+                    "artifactSha256": {"type": "string"}
+                  }
+                }
+              },
+              "authority": {"type": "string", "const": "catalog_only_no_execution_grant"},
+              "grants_execution_authority": {"type": "boolean", "const": false}
+            }
+          },
+          "summary": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "status",
+              "cacheHit",
+              "rebuilt",
+              "projectionId",
+              "targetSchema",
+              "entryCount",
+              "specSha256",
+              "artifactSha256",
+              "semanticSha256",
+              "sourceFingerprint"
+            ],
+            "properties": {
+              "status": {"type": "string", "const": "REGISTRY-RESOLVE-PASS"},
+              "cacheHit": {"type": "boolean"},
+              "rebuilt": {"type": "boolean"},
+              "projectionId": {"type": "string"},
+              "targetSchema": {"type": "string"},
+              "entryCount": {"type": "integer"},
+              "specSha256": {"type": "string"},
+              "artifactSha256": {"type": "string"},
+              "semanticSha256": {"type": "string"},
+              "sourceFingerprint": {"type": ["string", "null"]}
+            }
+          }
+        }
       }
     },
     {
@@ -143,7 +648,84 @@
         }
       },
       "outputSchema": {
-        "type": "object"
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schema",
+          "spec_sha256",
+          "document",
+          "bindings",
+          "sources",
+          "projections",
+          "rules",
+          "assertions"
+        ],
+        "properties": {
+          "schema": {"type": "string", "const": "wellmanifest.registry/spec/v1"},
+          "spec_sha256": {"type": "string"},
+          "document": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "version", "language", "mode", "purpose", "policy"],
+            "properties": {
+              "name": {"type": "string"},
+              "version": {"type": "integer"},
+              "language": {"type": "string"},
+              "mode": {"type": "string"},
+              "purpose": {"type": "string"},
+              "policy": {"type": "string"}
+            }
+          },
+          "bindings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {"type": ["string", "number", "boolean", "array", "object", "null"]}
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {"type": ["string", "number", "boolean", "array", "object", "null"]}
+            }
+          },
+          "projections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {"type": ["string", "number", "boolean", "array", "object", "null"]}
+            }
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {"type": ["string", "number", "boolean", "array", "object", "null"]}
+            }
+          },
+          "assertions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {"type": ["string", "number", "boolean", "array", "object", "null"]}
+            }
+          },
+          "profiles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {"type": ["string", "number", "boolean", "array", "object", "null"]}
+            }
+          },
+          "defaults": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {"type": ["string", "number", "boolean", "array", "object", "null"]}
+            }
+          }
+        }
       }
     }
   ]

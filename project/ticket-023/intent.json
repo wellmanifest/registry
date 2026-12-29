@@ -1,0 +1,81 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-023",
+  "summary": "Close DockURI outputSchema contracts for wellmanifest/registry",
+  "workstream": "integration",
+  "classification": {
+    "kind": "SERVICE",
+    "priority": "P1",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-023/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "operations/dockuri.json"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "361260ff194888939a72aaf15504d2e98b0c81b4",
+    "targetBranch": "main",
+    "outcome": "Close all 6 non-closed outputSchema contracts (validate_three_urn_binding, resolve_cross_repo_registry, load_and_resolve_cross_repo, verify_projection, resolve_projection_report, compile_registry_spec) in operations/dockuri.json without modifying src/ or granting execution authority.",
+    "nonGoals": [
+      "Modifying tests/test_dockuri_manifest.py (owned by application workstream; delivered in the paired follow-up application ticket).",
+      "Modifying src/wellmanifest_registry runtime modules or operation IDs, URIs, and inputSchema contracts.",
+      "Granting execution, dispatch, auto-import, or production authority."
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 20,
+    "budgets": {
+      "maxImplementationFiles": 1,
+      "maxAffectedComponents": 1,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Keep existing wellmanifest.dockuri/manifest/v1 contract structure in operations/dockuri.json under integration-owned operations/** and close only outputSchema definitions.",
+      "components": [
+        {
+          "name": "registry-dockuri-manifest",
+          "paths": [
+            "operations/dockuri.json"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the merge commit."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "python3 -m json.tool operations/dockuri.json >/dev/null"
+        ],
+        "evidence": "operations/dockuri.json parses cleanly as valid JSON and CoTutorial 04be0a6 reports zero non-closed outputSchemas."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m unittest discover -s tests",
+          "PYTHONDONTWRITEBYTECODE=1 ./project/governance-check.sh"
+        ],
+        "evidence": "All existing tests pass and governance gate reports GOV-PASS."
+      }
+    ]
+  }
+}
