@@ -96,10 +96,22 @@ The latter generates an evidence table. An image of static SVG uses the
 verified title as alt text. Insert one `<!-- TOC -->` slot for the final
 heading order. Code fences and inline code remain inert.
 The JSON result contains sources, link targets, governance and output digest.
-Spans are zero-based, end-exclusive line ranges in each source. Each child
-digest covers the original UTF-8 bytes within the range. Explicit Docs section
-IDs survive heading changes. A derived slug or fence position requires review
-when the text moves. The adapter tracks references and checks the local
+Line and UTF-8 byte ranges are zero-based and end-exclusive. A section
+covers its heading through the end of its subtree. A fenced block includes
+both fences. The digest covers that exact slice. Place an existing Docs
+section marker immediately before its heading. For portable IDs across tools, use the conversation-protocol
+comment `<!-- artifact-id: evidence -->` before a heading or fence.
+Choose one marker per node. A derived slug or fence position requires review
+when the text moves.
+
+For an independent check, pin the published conversation-protocol operation
+`proc://wellmanifest-conversation-protocol/index-markdown-artifacts/v1`
+and the Report operation
+`proc://wellmanifest-report/validate-markdown-artifact-receipt/v1`.
+Run both readers on the exact output and bind the digest and revision.
+Compare the receipt's heading line with the first line of the Registry
+subtree. Fence ranges must agree exactly. Neither operation grants execution
+or acceptance. The adapter tracks references and checks the local
 images before it attempts an atomic README replacement.
 Only an observed compilation or schema check can yield `USED` in this
 profile. The remaining adoptions and service routes stay `DECLARED`.
