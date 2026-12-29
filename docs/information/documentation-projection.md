@@ -80,6 +80,11 @@ python -m wellmanifest_registry.documentation --schemas "$SCHEMAS" check \
 ```
 
 Replace `check` with `render` to update only the consumer's `README.md`.
+When migrating a manual README, supply `--replace-sha256` with its exact
+reviewed SHA-256. A changed baseline stops the migration. Keep this value
+independent of the working copy. A missing destination or a file carrying the
+generated header can be rendered without that flag. Use `check` for routine
+verification. The consumer's output cannot also be a source in the catalog.
 The `asset` command sends one static SVG to stdout. Pass `--package`,
 `--project-schema` and `--project` as above, plus
 `--uri artifact://diagrams/governance.svg` or `--uri artifact://icons/policy.svg`.
