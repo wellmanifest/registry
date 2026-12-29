@@ -140,7 +140,7 @@ def public_text(raw):
     require(
         not has_secret_literal(text)
         and not re.search(
-            r"(?i)(?:/home/|/Users/|\b[A-Z]:[\\/]|file:|/tmp/|\.subactor/|"
+            r"(?i)(?:/home/|/Users/|\b[A-Z]:[\\/]|\bfile:(?=\S)|/tmp/|/root/|/run/user/|/var/log/|\.subactor/|"
             r"\b(?:password|passwd|secret|access[_-]?token|api[_-]?key)\b[\"']?\s*[:=]\s*\S|"
             r"\b(?:gh[ousr]_|github_pat_)[a-z0-9_]{12,}|https?://[^/\s]+@|"
             r"[\x00-\x08\x0b\x0c\x0e-\x1f\u202a-\u202e\u2066-\u2069])",
@@ -153,11 +153,17 @@ def public_text(raw):
 
 def static_svg(raw):
     """Small positive list for image-mode diagrams and icons, never active XML."""
+    from xml.etree.ElementTree import ParseError
+
+    from defusedxml.common import DefusedXmlException
     from defusedxml.ElementTree import fromstring
 
     text = public_text(raw)
     require(not any(s in text for s in ("<!", "<?", "xmlns:")), "XML directives forbidden")
-    root = fromstring(raw, forbid_dtd=True)
+    try:
+        root = fromstring(raw, forbid_dtd=True)
+    except (ParseError, DefusedXmlException) as exc:
+        raise ValueError("invalid SVG document") from exc
     ns = "{http://www.w3.org/2000/svg}"
     title = root.find(ns + "title")
     require(

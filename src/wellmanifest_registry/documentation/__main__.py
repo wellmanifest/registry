@@ -10,9 +10,9 @@ import zipfile
 from pathlib import Path
 
 from ..parser import RegistryError
-from . import digest, require, update
+from . import digest, require, static_svg, update
 from .catalog import build, unpack
-from .render import publish_local
+from .render import description, publish_local, static_asset
 
 
 def main():
@@ -24,13 +24,16 @@ def main():
     pack.add_argument("--repo", action="append", required=True, metavar="OWNER/NAME=CHECKOUT")
     pack.add_argument("--previous", metavar="SHA256=ZIP")
     pack.add_argument("--output", type=Path, required=True)
-    for action in ("render", "check", "verify"):
+    for action in ("render", "check", "verify", "asset"):
         command = commands.add_parser(action)
         command.add_argument("--package", required=True, metavar="SHA256=ZIP")
+        if action == "asset":
+            command.add_argument("--uri", required=True, help="Static artifact URI, outputs SVG to stdout")
         if action != "verify":
-            command.add_argument("--root", required=True, type=Path)
             command.add_argument("--project-schema", required=True, type=Path)
             command.add_argument("--project", required=True, help="Registry artifact URI")
+        if action in ("render", "check"):
+            command.add_argument("--root", required=True, type=Path)
             command.add_argument("--template", required=True, help="Registry artifact URI")
 
     def pinned(pair):
@@ -47,6 +50,14 @@ def main():
             blob, report = build([pinned(m) for m in args.admit], repos, args.schemas, previous=previous)
             require(args.output.suffix == ".zip", "expected ZIP output")
             report.update(sha256=digest(blob), changed=update(args.output, blob))
+        elif args.action == "asset":
+            blob, pin = pinned(args.package)
+            files, index = unpack(blob, args.schemas, pin)
+            project, rows = description(files, index, args.project, args.project_schema.read_bytes())
+            svg = static_asset(files, index, args.uri, args.project, project, rows)
+            static_svg(svg)
+            sys.stdout.buffer.write(svg)
+            return 0
         elif args.action == "verify":
             blob, pin = pinned(args.package)
             _, index = unpack(blob, args.schemas, pin)

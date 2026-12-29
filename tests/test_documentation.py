@@ -188,9 +188,20 @@ class DocumentationTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 static_svg(raw)
 
+    def test_ordinary_file_label_and_zip_boundary(self):
+        raw = b"Generated file: documentation.md"
+        blob, _ = pack([entry("docs/x.md", raw, "markdown")], {"docs/x.md": raw})
+        hidden = blob + b"hidden"
+        with self.assertRaisesRegex(ValueError, "hidden metadata"):
+            unpack(hidden, SCHEMAS, digest(hidden))
+
     def test_private_and_active_content(self):
         for raw in [
             b"/home/example/hidden",
+            b"file:///private",
+            b"[escape](../../../readme.md)",
+            b"[escape](%2e%2e/%2e%2e/%2e%2e/doc)",
+            b"file:relative.txt",
             b"api_key = sensitive",
             b"ghp_" + b"0" * 28,
             b"<script>bad</script>",
@@ -389,6 +400,44 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(project_document(raw)["id"], self.project["id"])
         with self.assertRaises(ValueError):
             project_document(raw + b"UNKNOWN field\n")
+
+    def test_static_asset_requires_binding(self):
+        from wellmanifest_registry.documentation.render import static_asset
+
+        project_uri = "artifact://m/project.dsl"
+        uri = "artifact://m/governance.svg"
+        row = {
+            "kind": "diagram",
+            "repository": REPO,
+            "recorded": [{"key": "role", "value": "governance"}, {"key": "dependencies", "value": []}],
+        }
+        index = {uri: row, project_uri: {"repository": REPO, "id": "m/project.dsl", "kind": "dsl"}}
+        roles = [("Documentation", "wellmanifest/registry", "0.3.0", "Index", "docs/project.dsl", "USED")]
+        with self.assertRaisesRegex(ValueError, "diagram must reference"):
+            static_asset({}, index, uri, project_uri, self.project, roles)
+        with self.assertRaisesRegex(ValueError, "static image"):
+            static_asset({}, index, project_uri, project_uri, self.project, roles)
+        row["recorded"][1]["value"].append(index[project_uri]["id"])
+        self.assertIn(
+            "uses wellmanifest/registry",
+            static_svg(static_asset({}, index, uri, project_uri, self.project, roles)),
+        )
+        with self.assertRaisesRegex(ValueError, "invalid SVG"):
+            static_svg(b"<svg>")
+
+    def test_declared_lens_is_not_proof_of_execution(self):
+        from wellmanifest_registry.documentation.governance import dependencies
+
+        standard = {
+            "schema": "wellmanifest.webpage/standard/v1",
+            "adopt": ["example/other"],
+            "lenses": [{"id": "layout", "adopt": "example/other"}],
+        }
+        rows = dependencies(self.project, [("other", "standard/one.json", standard)], "docs/example.json")
+        self.assertEqual(rows[1][3:], ("Audit layout", "standard/one.json", "DECLARED"))
+        standard["lenses"][0]["id"] = "a|b"
+        with self.assertRaisesRegex(ValueError, "audit lens"):
+            dependencies(self.project, [("other", "standard/one.json", standard)], "docs/example.json")
 
     def test_pinned_declarations_do_not_become_used(self):
         revision = "a" * 40

@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import io
+import posixpath
 import re
 import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 from ..emitter import run_registry_pipeline
 from ..runtime import verify_projection
@@ -272,6 +274,12 @@ def inspect_payload(row, raw):
                     and (":" not in url or url.startswith("https://")),
                     "unsafe Markdown destination",
                 )
+                target = urlsplit(url)
+                if target.scheme:
+                    require(target.hostname and target.username is None, "unsafe HTTPS link")
+                elif target.path:
+                    base = "" if kind == "template" else posixpath.dirname(row["path"])
+                    relative(posixpath.normpath(posixpath.join(base, unquote(target.path))))
             return url, False
 
         rewrite(text, inspect_destination)
@@ -357,6 +365,7 @@ def unpack(data, schemas, expected):
         {"LICENSE", "entries.json", "components.json", INDEX, META, POLICY} <= files.keys(),
         "incomplete package",
     )
+    require(zip_bytes(files) == data, "noncanonical archive or hidden metadata")
     require(digest(files["LICENSE"]) == LICENSE, "license drift")
     public_text(files["entries.json"])
     rows = records(decode(files["entries.json"])["entries"])
@@ -403,6 +412,7 @@ def build(manifests, checkouts, schemas, *, previous=None, loader=git_blob):
             reused.append(key)
         else:
             files[key] = loader(checkouts[repo], repo, rev, row["path"])
+    require(sum(len(b) for b in files.values()) <= MAX_BYTES, "oversized package")
     files.update(compile_catalog(rows, files, schemas))
     return zip_bytes(files), {
         "reused": reused,

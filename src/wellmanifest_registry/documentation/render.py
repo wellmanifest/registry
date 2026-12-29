@@ -88,6 +88,22 @@ def description(files, index, project_uri, schema):
     return project, dependencies(project, proof, metadata(index[project_uri])["path"])
 
 
+def static_asset(files, index, uri, project_uri, project, rows):
+    """Emit one approved image. The governance diagram is derived from verified edges."""
+    require(uri in index, "missing static asset")
+    candidate = index[uri]
+    kind = candidate["kind"]
+    require(kind in {"icon.svg", "illustration.svg", "diagram", "infographic"}, "expected a static image")
+    if kind == "diagram" and metadata(candidate)["role"] == "governance":
+        require(
+            candidate["repository"] == index[project_uri]["repository"]
+            and index[project_uri]["id"] in metadata(candidate)["dependencies"],
+            "diagram must reference this project",
+        )
+        return diagram(project, rows)
+    return files[candidate["id"]]
+
+
 def render(root, archive, pin, schemas, schema, project_uri, template_uri):
     files, index = unpack(archive, schemas, pin)
     project, rows = description(files, index, project_uri, schema)
@@ -177,12 +193,11 @@ def render(root, archive, pin, schemas, schema, project_uri, template_uri):
                 value = project[part[1:]]
                 require(re.fullmatch(r"[\w .,/:+_-]+", value), "unsafe Markdown data")
                 return value, True
+            require(not sep, "image fragments are unsupported")
             require(
-                kind in {"icon.svg", "illustration.svg", "diagram", "infographic"} and not sep,
-                "cannot embed this type",
+                files[name] == static_asset(files, index, target, project_uri, project, rows),
+                "governance diagram drift",
             )
-            if kind == "diagram" and metadata(candidate)["role"] == "governance":
-                require(files[name] == diagram(project, rows), "governance diagram drift")
             alt = static_svg(files[name])
             require(not re.search(r"[\[\]\\\n]", alt), "unsafe alt text")
             path = "docs/assets/" + name

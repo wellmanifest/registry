@@ -12,11 +12,16 @@ from . import require
 def dependencies(project, evidence, project_path):
     """Call only after verifying the Registry package and project JSON Schema."""
     rows = []
-    mappings, declared, adoptions = {}, set(), {}
+    mappings, declared, adoptions, lenses = {}, set(), {}, {}
     for kind, path, data in evidence:
         if isinstance(data.get("adopt"), list):
             for standard in data["adopt"]:
                 adoptions[standard] = path
+        if data.get("schema") == "wellmanifest.webpage/standard/v1":
+            for lens in data.get("lenses", []):
+                if lens.get("adopt"):
+                    require(re.fullmatch(r"[a-z0-9-]+", lens["id"]), "invalid audit lens")
+                    lenses.setdefault(lens["adopt"], []).append(lens["id"])
         if kind == "dsl-manifest":
             require(
                 data.get("id") == project["id"] and data.get("version") == project["version"],
@@ -57,6 +62,9 @@ def dependencies(project, evidence, project_path):
             purpose = "Change validation" if group == "Build/test" else "Adoption statement"
             source = project_path if revision else adoptions.get(repo, project_path)
             status = "DECLARED"
+        if repo in lenses and status == "DECLARED":
+            purpose = "Audit " + ", ".join(lenses[repo])
+            source = adoptions.get(repo, source)
         rows.append((group, repo, version, purpose, source, status))
     for _, path, data in evidence:
         for service in data.values():
@@ -72,7 +80,7 @@ def dependencies(project, evidence, project_path):
 
 def table(rows):
     lines = [
-        "| Scope | Dependency | Version or contract | Role | Evidence | Status |",
+        "| Scope | Dependency | Contract | Role | Evidence | Status |",
         "| --- | --- | --- | --- | --- | --- |",
     ]
     for group, repo, version, purpose, path, status in rows:
@@ -80,7 +88,10 @@ def table(rows):
         if re.fullmatch(r"[a-f0-9]{40}", version):
             url += "/tree/" + version
             version = version[:12]
-        lines.append(f"| {group} | [{repo}]({url}) | `{version}` | {purpose} | [{path}]({path}) | {status} |")
+        label = "Standard" if path.startswith("standard/") else path.rsplit("/", 1)[-1]
+        lines.append(
+            f"| {group} | [{repo}]({url}) | `{version}` | {purpose} | [{label}]({path}) | {status} |"
+        )
     return "\n".join(lines)
 
 
