@@ -501,6 +501,204 @@ class CrossRepoResolverTests(unittest.TestCase):
         self.assertEqual(auth_rep["status"], "AUTHORITY_VIOLATION")
         self.assertIn("uriprocess_authority_boundary_violation", auth_rep["authority_findings"])
 
+    def test_bare_mode_remains_fail_closed_and_explicit_aliases_disambiguate_collision(self) -> None:
+        report_manifest = _dockuri_manifest(
+            "wellmanifest-report",
+            "https://github.com/wellmanifest/report",
+            [
+                _dockuri_op(
+                    "validate_return_package",
+                    "wellmanifest-report",
+                    effects=["pure"],
+                    uri="proc://wellmanifest-report/validate-return-package/v1",
+                )
+            ],
+        )
+        attest_manifest = _dockuri_manifest(
+            "wellmanifest-validation-attestation",
+            "https://github.com/wellmanifest/validation-attestation",
+            [
+                _dockuri_op(
+                    "validate_return_package",
+                    "wellmanifest-validation-attestation",
+                    effects=["pure"],
+                    uri="proc://wellmanifest-validation-attestation/validate-return-package/v1",
+                )
+            ],
+        )
+        manifests = [report_manifest, attest_manifest]
+        rep_uri = "proc://wellmanifest-report/validate-return-package/v1"
+        att_uri = "proc://wellmanifest-validation-attestation/validate-return-package/v1"
+
+        # Simulated uriprocess resolver output with logical_name_collisions.
+        urp = {
+            "operations": [
+                {
+                    "id": "validate_return_package",
+                    "uri": rep_uri,
+                    "effects": ["pure"],
+                    "urns": {
+                        "logic_urn": "urn:wellmanifest:logic:wellmanifest-report:validate-return-package:v1",
+                        "input_schema_urn": "urn:wellmanifest:schema:wellmanifest-report:validate-return-package:input:v1",
+                        "output_schema_urn": "urn:wellmanifest:schema:wellmanifest-report:validate-return-package:output:v1",
+                    },
+                },
+                {
+                    "id": "validate_return_package",
+                    "uri": att_uri,
+                    "effects": ["pure"],
+                    "urns": {
+                        "logic_urn": "urn:wellmanifest:logic:wellmanifest-validation-attestation:validate-return-package:v1",
+                        "input_schema_urn": "urn:wellmanifest:schema:wellmanifest-validation-attestation:validate-return-package:input:v1",
+                        "output_schema_urn": "urn:wellmanifest:schema:wellmanifest-validation-attestation:validate-return-package:output:v1",
+                    },
+                },
+            ],
+            "unresolved_logical_names": [],
+            "logical_name_collisions": {
+                "validate_return_package": [rep_uri, att_uri],
+            },
+            "authority": False,
+            "auto_import": False,
+            "execution_allowed": False,
+            "acceptance_granted": False,
+            "production_gate": "HOLD",
+        }
+
+        # Default bare mode without aliases stays fail-closed CONFLICT -> PARITY_DIFF.
+        bare_reg = resolve_dockuri_manifests_via_registry(manifests)
+        self.assertEqual(bare_reg["status"], "CONFLICT")
+        self.assertEqual(bare_reg["namespace_mode"], "bare")
+        bare_parity = compare_resolver_outputs(bare_reg, urp)
+        self.assertEqual(bare_parity["status"], "PARITY_DIFF")
+        self.assertEqual(len(bare_parity["collision_policy_diff"]), 1)
+        self.assertEqual(bare_parity["collision_policy_diff"][0]["logical_name"], "validate_return_package")
+        self.assertEqual(bare_parity["disambiguated_collisions"], [])
+
+        # Explicit contract aliases resolve both URIs cleanly -> PARITY_PASS.
+        aliases = {
+            rep_uri: "report_validate_return_package",
+            att_uri: "attestation_validate_return_package",
+        }
+        aliased_reg = resolve_dockuri_manifests_via_registry(
+            manifests, logical_name_aliases=aliases
+        )
+        self.assertEqual(aliased_reg["status"], "COMPLETE")
+        self.assertEqual(aliased_reg["counts"]["resolved"], 2)
+        self.assertEqual(aliased_reg["counts"]["conflicts"], 0)
+        self.assertEqual(aliased_reg["applied_aliases"], aliases)
+        self.assertEqual(aliased_reg["unused_aliases"], [])
+
+        aliased_parity = compare_resolver_outputs(aliased_reg, urp)
+        self.assertEqual(aliased_parity["status"], "PARITY_PASS")
+        self.assertEqual(aliased_parity["matched_uris"], sorted([rep_uri, att_uri]))
+        self.assertEqual(aliased_parity["collision_policy_diff"], [])
+        self.assertEqual(
+            aliased_parity["disambiguated_collisions"],
+            [
+                {
+                    "logical_name": "validate_return_package",
+                    "uriprocess_collision_uris": [rep_uri, att_uri],
+                    "registry_status": "RESOLVED_DISAMBIGUATED",
+                    "registry_logical_names_by_uri": aliases,
+                }
+            ],
+        )
+
+    def test_app_qualified_namespace_mode_and_ambiguous_bare_required_op_fails_closed(self) -> None:
+        report_manifest = _dockuri_manifest(
+            "wellmanifest-report",
+            "https://github.com/wellmanifest/report",
+            [
+                _dockuri_op("validate_return_package", "wellmanifest-report"),
+                _dockuri_op("validate_report_v2", "wellmanifest-report"),
+            ],
+        )
+        attest_manifest = _dockuri_manifest(
+            "wellmanifest-validation-attestation",
+            "https://github.com/wellmanifest/validation-attestation",
+            [_dockuri_op("validate_return_package", "wellmanifest-validation-attestation")],
+        )
+        manifests = [report_manifest, attest_manifest]
+
+        # App-qualified resolves all 3 cleanly; unambiguous bare required op passes.
+        ok = resolve_dockuri_manifests_via_registry(
+            manifests,
+            namespace_mode="app_qualified",
+            required_operations=["validate_report_v2"],
+        )
+        self.assertEqual(ok["status"], "COMPLETE")
+        self.assertEqual(ok["counts"]["resolved"], 3)
+        names = {item["logical_name"] for item in ok["results"]}
+        self.assertEqual(
+            names,
+            {
+                "wellmanifest-report:validate_return_package",
+                "wellmanifest-report:validate_report_v2",
+                "wellmanifest-validation-attestation:validate_return_package",
+            },
+        )
+
+        # Explicitly qualified required operations pass.
+        ok_qual = resolve_dockuri_manifests_via_registry(
+            manifests,
+            namespace_mode="app_qualified",
+            required_operations=[
+                "wellmanifest-report:validate_return_package",
+                "wellmanifest-validation-attestation:validate_return_package",
+            ],
+        )
+        self.assertEqual(ok_qual["status"], "COMPLETE")
+
+        # Ambiguous bare required operation fails closed as CONFLICT.
+        ambig = resolve_dockuri_manifests_via_registry(
+            manifests,
+            namespace_mode="app_qualified",
+            required_operations=["validate_return_package"],
+        )
+        self.assertEqual(ambig["status"], "CONFLICT")
+        self.assertTrue(
+            any(c["key"] == "validate_return_package" for c in ambig["conflicts"])
+        )
+
+    def test_invalid_namespace_mode_and_conflicting_or_malformed_aliases_rejected(self) -> None:
+        manifest = _dockuri_manifest("a", "owner/a", [_dockuri_op("op_a", "a")])
+        bad_mode = resolve_dockuri_manifests_via_registry([manifest], namespace_mode="auto")
+        self.assertEqual(bad_mode["status"], "INVALID")
+        self.assertIn("REG-XREPO-SHAPE", {f["code"] for f in bad_mode["adapter_findings"]})
+
+        dup_target = resolve_dockuri_manifests_via_registry(
+            [manifest],
+            logical_name_aliases={
+                "proc://a/op-one/v1": "same_alias",
+                "proc://b/op-two/v1": "same_alias",
+            },
+        )
+        self.assertEqual(dup_target["status"], "CONFLICT")
+        self.assertIn("REG-XREPO-CONFLICT", {f["code"] for f in dup_target["adapter_findings"]})
+
+        http_key = resolve_dockuri_manifests_via_registry(
+            [manifest],
+            logical_name_aliases={"https://example.com/op": "web_op"},
+        )
+        self.assertEqual(http_key["status"], "INVALID")
+        self.assertIn("REG-XREPO-HTTP", {f["code"] for f in http_key["adapter_findings"]})
+
+        empty_target = resolve_dockuri_manifests_via_registry(
+            [manifest],
+            logical_name_aliases={"proc://a/op-a/v1": "   "},
+        )
+        self.assertEqual(empty_target["status"], "INVALID")
+        self.assertIn("REG-XREPO-SHAPE", {f["code"] for f in empty_target["adapter_findings"]})
+
+        unused = resolve_dockuri_manifests_via_registry(
+            [manifest],
+            logical_name_aliases={"proc://other/missing-op/v1": "unused_alias"},
+        )
+        self.assertEqual(unused["status"], "COMPLETE")
+        self.assertEqual(unused["applied_aliases"], {})
+        self.assertEqual(unused["unused_aliases"], ["proc://other/missing-op/v1"])
+
 
 if __name__ == "__main__":
     unittest.main()

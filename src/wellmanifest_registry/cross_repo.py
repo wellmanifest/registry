@@ -29,6 +29,7 @@ FORBIDDEN_EFFECTS = frozenset({"write", "execute", "deploy", "merge", "delete", 
 MAX_DOCKURI_MANIFESTS = 64
 MAX_DOCKURI_OPERATIONS = 512
 MAX_DOCKURI_FILE_BYTES = 262_144
+VALID_NAMESPACE_MODES = frozenset({"bare", "app_qualified"})
 
 PLANFILE_RECONCILE_OPERATIONS = (
     "resolve_registry",
@@ -331,12 +332,71 @@ def _entry_effects_read_only(entry: dict[str, Any]) -> list[dict[str, str]]:
     return findings
 
 
+def _validate_logical_name_aliases(
+    logical_name_aliases: Mapping[str, str] | None,
+) -> tuple[dict[str, str], list[dict[str, str]], list[dict[str, Any]]]:
+    """Validate explicit URI -> logical_name contract aliases fail-closed."""
+    if logical_name_aliases is None:
+        return {}, [], []
+    if not isinstance(logical_name_aliases, Mapping):
+        return {}, [_finding("REG-XREPO-SHAPE", "logical_name_aliases must be a mapping")], []
+
+    normalized: dict[str, str] = {}
+    findings: list[dict[str, str]] = []
+    conflicts: list[dict[str, Any]] = []
+    target_to_uri: dict[str, str] = {}
+
+    for raw_uri, raw_alias in logical_name_aliases.items():
+        if not isinstance(raw_uri, str) or not raw_uri.strip():
+            findings.append(_finding("REG-XREPO-URN", f"invalid alias URI key: {raw_uri!r}"))
+            continue
+        uri = raw_uri.strip()
+        if _MUTABLE_HTTP_RE.match(uri):
+            findings.append(
+                _finding("REG-XREPO-HTTP", f"mutable HTTP/HTTPS alias URI forbidden: {uri!r}")
+            )
+            continue
+        if not _PROC_URI_RE.fullmatch(uri):
+            findings.append(_finding("REG-XREPO-URN", f"invalid proc alias URI: {uri!r}"))
+            continue
+        if not isinstance(raw_alias, str) or not raw_alias.strip():
+            findings.append(
+                _finding("REG-XREPO-SHAPE", f"alias target for {uri} must be a non-empty string")
+            )
+            continue
+        alias = raw_alias.strip()
+        if alias in target_to_uri and target_to_uri[alias] != uri:
+            detail = (
+                f"conflicting alias target {alias!r} mapped to both "
+                f"{target_to_uri[alias]} and {uri}"
+            )
+            findings.append(_finding("REG-XREPO-CONFLICT", detail))
+            conflicts.append({"code": "REG-XREPO-CONFLICT", "key": alias, "detail": detail})
+            continue
+        target_to_uri[alias] = uri
+        normalized[uri] = alias
+
+    return normalized, findings, conflicts
+
+
 def adapt_dockuri_manifest(
     manifest: Any,
     *,
     strict_effects: bool = True,
+    namespace_mode: str = "bare",
+    logical_name_aliases: Mapping[str, str] | None = None,
 ) -> tuple[RegistryProjection | None, list[dict[str, Any]], list[dict[str, str]]]:
     """Adapt a catalog-only DockURI manifest into a ``RegistryProjection`` and 3-URN bindings."""
+    if namespace_mode not in VALID_NAMESPACE_MODES:
+        return (
+            None,
+            [],
+            [_finding("REG-XREPO-SHAPE", f"unsupported namespace_mode: {namespace_mode!r}")],
+        )
+    alias_map, alias_findings, _ = _validate_logical_name_aliases(logical_name_aliases)
+    if alias_findings:
+        return None, [], alias_findings
+
     findings: list[dict[str, str]] = []
     if not isinstance(manifest, Mapping):
         return None, [], [_finding("REG-XREPO-SHAPE", "dockuri manifest must be an object")]
@@ -448,8 +508,15 @@ def adapt_dockuri_manifest(
             continue
 
         assert isinstance(effects, list)
+        if uri in alias_map:
+            logical_name = alias_map[uri]
+        elif namespace_mode == "app_qualified":
+            logical_name = f"{app}:{op_id}"
+        else:
+            logical_name = op_id
         entry_payload = {
             "id": f"{app}:{op_id}",
+            "bare_id": op_id,
             "uri": uri,
             "app": app,
             "repository": repository,
@@ -464,7 +531,7 @@ def adapt_dockuri_manifest(
         entries.append(entry)
         bindings.append(
             {
-                "logical_name": op_id,
+                "logical_name": logical_name,
                 "repository": repository,
                 "process_urn": uri,
                 "logic_urn": urns["logic_urn"],
@@ -785,10 +852,21 @@ def resolve_dockuri_manifests_via_registry(
     required_operations: Iterable[str] = (),
     allow_partial_gaps: bool = True,
     strict_effects: bool = True,
+    namespace_mode: str = "bare",
+    logical_name_aliases: Mapping[str, str] | None = None,
     max_manifests: int = MAX_DOCKURI_MANIFESTS,
     max_operations: int = MAX_DOCKURI_OPERATIONS,
 ) -> dict[str, Any]:
     """Adapt DockURI manifests and resolve them through ``resolve_cross_repo_registry``."""
+    if namespace_mode not in VALID_NAMESPACE_MODES:
+        return _invalid_dockuri_resolution(
+            [_finding("REG-XREPO-SHAPE", f"unsupported namespace_mode: {namespace_mode!r}")]
+        )
+    alias_map, alias_findings, alias_conflicts = _validate_logical_name_aliases(
+        logical_name_aliases
+    )
+    if alias_findings:
+        return _invalid_dockuri_resolution(alias_findings, conflicts=alias_conflicts)
     if type(max_manifests) is not int or max_manifests <= 0:
         return _invalid_dockuri_resolution(
             [_finding("REG-XREPO-LIMIT", "max_manifests must be a positive integer")]
@@ -812,6 +890,9 @@ def resolve_dockuri_manifests_via_registry(
     adapter_findings: list[dict[str, str]] = []
     extra_conflicts: list[dict[str, Any]] = []
     seen_uris: dict[str, str] = {}
+    bare_id_to_uris: dict[str, list[str]] = {}
+    uri_to_logical_name: dict[str, str] = {}
+    applied_aliases: dict[str, str] = {}
     total_ops = 0
 
     for manifest in manifests:
@@ -829,7 +910,10 @@ def resolve_dockuri_manifests_via_registry(
                 )
 
         proj, proj_bindings, m_findings = adapt_dockuri_manifest(
-            manifest, strict_effects=strict_effects
+            manifest,
+            strict_effects=strict_effects,
+            namespace_mode=namespace_mode,
+            logical_name_aliases=alias_map or None,
         )
         for item in m_findings:
             adapter_findings.append(item)
@@ -838,6 +922,11 @@ def resolve_dockuri_manifests_via_registry(
                     {"code": "REG-XREPO-CONFLICT", "key": item["detail"], "detail": item["detail"]}
                 )
         if proj is not None:
+            bare_by_uri = {
+                e["uri"]: e["bare_id"]
+                for e in proj.entries
+                if isinstance(e.get("uri"), str) and isinstance(e.get("bare_id"), str)
+            }
             for binding in proj_bindings:
                 uri = binding["uri"]
                 app_label = proj.projection_id
@@ -849,13 +938,40 @@ def resolve_dockuri_manifests_via_registry(
                     )
                 else:
                     seen_uris[uri] = app_label
+                    uri_to_logical_name[uri] = binding["logical_name"]
+                    if uri in alias_map:
+                        applied_aliases[uri] = alias_map[uri]
+                    bare_id = bare_by_uri.get(uri)
+                    if bare_id is not None:
+                        bare_id_to_uris.setdefault(bare_id, []).append(uri)
             projections.append(proj)
             bindings.extend(proj_bindings)
+
+    bound_logical_names = set(uri_to_logical_name.values())
+    resolved_required_ops: list[str] = []
+    for req_op in required_operations:
+        if namespace_mode == "app_qualified" and req_op not in bound_logical_names:
+            matching_uris = bare_id_to_uris.get(req_op, [])
+            if len(matching_uris) == 1:
+                resolved_required_ops.append(uri_to_logical_name[matching_uris[0]])
+            elif len(matching_uris) > 1:
+                detail = (
+                    f"ambiguous bare required_operation {req_op!r} matches multiple URIs: "
+                    f"{', '.join(sorted(matching_uris))}"
+                )
+                adapter_findings.append(_finding("REG-XREPO-CONFLICT", detail))
+                extra_conflicts.append(
+                    {"code": "REG-XREPO-CONFLICT", "key": req_op, "detail": detail}
+                )
+            else:
+                resolved_required_ops.append(req_op)
+        else:
+            resolved_required_ops.append(req_op)
 
     report = resolve_cross_repo_registry(
         projections,
         bindings,
-        required_operations=required_operations,
+        required_operations=resolved_required_ops,
         allow_partial_gaps=allow_partial_gaps,
     )
     if extra_conflicts:
@@ -867,6 +983,9 @@ def resolve_dockuri_manifests_via_registry(
             report["status"] = "CONFLICT"
         else:
             report["status"] = "INVALID"
+    report["namespace_mode"] = namespace_mode
+    report["applied_aliases"] = dict(sorted(applied_aliases.items()))
+    report["unused_aliases"] = sorted(set(alias_map) - set(applied_aliases))
     report["adapted_manifest_count"] = len(manifests)
     report["end_to_end_verified"] = False
     report["production_gate"] = "HOLD"
@@ -879,9 +998,20 @@ def load_and_resolve_dockuri_manifests(
     required_operations: Iterable[str] = (),
     allow_partial_gaps: bool = True,
     strict_effects: bool = True,
+    namespace_mode: str = "bare",
+    logical_name_aliases: Mapping[str, str] | None = None,
     max_file_bytes: int = MAX_DOCKURI_FILE_BYTES,
 ) -> dict[str, Any]:
     """Load DockURI JSON manifests safely (no symlinks, bounded bytes) and resolve via registry."""
+    if namespace_mode not in VALID_NAMESPACE_MODES:
+        return _invalid_dockuri_resolution(
+            [_finding("REG-XREPO-SHAPE", f"unsupported namespace_mode: {namespace_mode!r}")]
+        )
+    alias_map, alias_findings, alias_conflicts = _validate_logical_name_aliases(
+        logical_name_aliases
+    )
+    if alias_findings:
+        return _invalid_dockuri_resolution(alias_findings, conflicts=alias_conflicts)
     if type(max_file_bytes) is not int or max_file_bytes <= 0:
         return _invalid_dockuri_resolution(
             [_finding("REG-XREPO-LIMIT", "max_file_bytes must be a positive integer")]
@@ -930,6 +1060,8 @@ def load_and_resolve_dockuri_manifests(
         required_operations=required_operations,
         allow_partial_gaps=allow_partial_gaps,
         strict_effects=strict_effects,
+        namespace_mode=namespace_mode,
+        logical_name_aliases=alias_map or None,
     )
 
 
@@ -1034,11 +1166,35 @@ def compare_resolver_outputs(
     }
 
     collision_policy_diff: list[dict[str, Any]] = []
+    disambiguated_collisions: list[dict[str, Any]] = []
     for name in sorted(set(urp_collisions) | reg_conflicts):
+        colliding_uris = urp_collisions.get(name, [])
+        all_resolved = (
+            bool(colliding_uris)
+            and name not in reg_conflicts
+            and all(u in reg_by_uri for u in colliding_uris)
+        )
+        if all_resolved:
+            resolved_names = [reg_by_uri[u].get("logical_name") for u in colliding_uris]
+            if (
+                all(isinstance(n, str) and n for n in resolved_names)
+                and len(set(resolved_names)) == len(colliding_uris)
+            ):
+                disambiguated_collisions.append(
+                    {
+                        "logical_name": name,
+                        "uriprocess_collision_uris": colliding_uris,
+                        "registry_status": "RESOLVED_DISAMBIGUATED",
+                        "registry_logical_names_by_uri": {
+                            u: reg_by_uri[u]["logical_name"] for u in colliding_uris
+                        },
+                    }
+                )
+                continue
         collision_policy_diff.append(
             {
                 "logical_name": name,
-                "uriprocess_collision_uris": urp_collisions.get(name, []),
+                "uriprocess_collision_uris": colliding_uris,
                 "registry_status": "CONFLICT" if name in reg_conflicts else "NOT_CONFLICTED",
             }
         )
@@ -1069,6 +1225,7 @@ def compare_resolver_outputs(
         "effect_mismatches": effect_mismatches,
         "gap_parity": gap_parity,
         "collision_policy_diff": collision_policy_diff,
+        "disambiguated_collisions": disambiguated_collisions,
         "authority_findings": authority_findings,
     }
     return {
