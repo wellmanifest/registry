@@ -80,7 +80,12 @@ python -m wellmanifest_registry.documentation --schemas "$SCHEMAS" check \
 ```
 
 Replace `check` with `render` to update only the consumer's `README.md`.
-Stage approved images separately at `docs/assets/<id>`. Refresh changed
+The `asset` command sends one static SVG to stdout. Pass `--package`,
+`--project-schema` and `--project` as above, plus
+`--uri artifact://diagrams/governance.svg` or `--uri artifact://icons/policy.svg`.
+The diagram is regenerated from the project's verified dependencies. Inspect
+the bytes, then stage approved images separately at `docs/assets/<id>`.
+The ordinary README command never writes assets. Refresh changed
 sources and evidence pins before rebuilding. The template uses root-relative
 Markdown destinations. Included documents use their own directories.
 An ordinary link points to a file. A standalone image of Markdown includes
@@ -114,7 +119,10 @@ A script entry describes inert JSON metadata. No renderer executes examples.
 For CoTutorial the existing read operation is
 `proc://wellmanifest-registry/projection/verify/v1` in the
 [operation manifest](../../operations/dockuri.json). Pin the manifest and
-verify the input, logic and output contracts before any invocation. Rendering
+resolve it with `wellmanifest_registry.cross_repo.adapt_dockuri_manifest`.
+Confirm the resulting input, logic and output URNs with
+`validate_three_urn_binding` before any invocation. Check the Registry and
+URIProcess read results for parity. Rendering
 writes a file and is outside that read operation. A catalog entry does not
 grant permission to execute. The companion CLI is an explicit local interface.
 
