@@ -1,0 +1,93 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-015",
+  "summary": "Add cross-repo read-only 3-URN registry resolver",
+  "workstream": "application",
+  "classification": {
+    "kind": "FEATURE",
+    "priority": "P0",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-015/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellmanifest_registry/cross_repo.py",
+    "tests/test_cross_repo_resolver.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "65f72cac47029b79a1dc45d79813834dcc014a95",
+    "targetBranch": "main",
+    "outcome": "Unified read-only cross-repo registry resolver validating mutually distinct 3-URN bindings (process/logic/schema), rejecting mutable HTTP/https refs and non-read-only effects, detecting cross-projection conflicts, and preserving explicit GAP_UNRESOLVED entries across Planfile/Scope/Report/URG projections.",
+    "nonGoals": [
+      "Read-only catalog resolution only; no execution authority or auto-import.",
+      "Do not modify existing compiler, adapter, evaluator, emitter, runtime, CLI, or manifest files.",
+      "Do not create new canonical Atlas IDs."
+    ],
+    "complexity": "M",
+    "estimatedMinutes": 30,
+    "budgets": {
+      "maxImplementationFiles": 2,
+      "maxAffectedComponents": 1,
+      "maxPublicInterfaceChanges": 1,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Add pure-stdlib src/wellmanifest_registry/cross_repo.py composing RegistryProjection and load_projection from runtime.py without modifying existing modules, verified by zero-skip tests in tests/test_cross_repo_resolver.py.",
+      "components": [
+        {
+          "name": "cross-repo-resolver",
+          "paths": [
+            "src/wellmanifest_registry/cross_repo.py",
+            "tests/test_cross_repo_resolver.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [
+        "Add wellmanifest_registry.cross_repo (validate_three_urn_binding, resolve_cross_repo_registry, load_and_resolve_cross_repo)."
+      ],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the merge commit."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m unittest discover -s tests -p test_cross_repo_resolver.py -v"
+        ],
+        "evidence": "All cross-repo resolver tests pass with zero skipped tests."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "ruff check src/wellmanifest_registry/cross_repo.py tests/test_cross_repo_resolver.py"
+        ],
+        "evidence": "Zero ruff errors on new files."
+      },
+      {
+        "criterion": "AC-03",
+        "commands": [
+          "PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m unittest discover -s tests",
+          "PYTHONDONTWRITEBYTECODE=1 python3 -m compileall -q src tests",
+          "PYTHONDONTWRITEBYTECODE=1 ./project/governance-check.sh"
+        ],
+        "evidence": "Full suite passes, clean compileall, and GOV-PASS."
+      }
+    ]
+  }
+}
