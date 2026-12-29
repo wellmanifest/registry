@@ -58,6 +58,15 @@ PROJECTION_ALLOWED_FIELDS = frozenset(
         "has_workflows",
         "ci_digest",
         "policy_source",
+        "definition_kind",
+        "render_mode",
+        "layout_engine",
+        "runtime_ref",
+        "events",
+        "states",
+        "locales",
+        "themes",
+        "cache_policy",
     }
 )
 
