@@ -53,6 +53,36 @@ def pack(entries, files=None, previous=None):
 
 @unittest.skipUnless(READERS, "install the documentation extra")
 class DocumentationTest(unittest.TestCase):
+    def test_menu_keeps_path_geometry_and_uses_the_item_label(self):
+        from defusedxml.ElementTree import fromstring
+
+        from wellmanifest_registry.documentation.icons import icon_source, menu_icon
+
+        package, _ = pack([entry()])
+        files, index = unpack(package, SCHEMAS, digest(package))
+        uri = "artifact://icons/policy.svg"
+        raw = files[index[uri]["id"]]
+        view = menu_icon(uri, raw)
+        self.assertEqual(view, menu_icon(uri, raw))
+        self.assertNotIn(b"#", view)
+        menu = fromstring(view)
+        self.assertEqual(menu.get("aria-hidden"), "true")
+        self.assertEqual(menu.get("focusable"), "false")
+        self.assertEqual(menu.get("stroke"), "currentColor")
+        self.assertEqual([p.get("d") for p in icon_source(raw) if p.get("d")], [p.get("d") for p in menu])
+
+    def test_menu_rejects_bad_names_non_paths_and_unexpected_viewbox(self):
+        from wellmanifest_registry.documentation.icons import menu_icon
+
+        key = "artifact://icons/policy.svg"
+        with self.assertRaisesRegex(ValueError, "icon id"):
+            menu_icon("artifact://bad/path.svg", ICON)
+        with self.assertRaisesRegex(ValueError, "flat paths"):
+            menu_icon(key, ICON.replace(b"</svg>", b"<circle/></svg>"))
+        raw = ICON.replace(b"0 0 24 24", b"0 0 30 30")
+        with self.assertRaisesRegex(ValueError, "viewBox"):
+            pack([entry(raw=raw)], {"icons/policy.svg": raw})
+
     def test_roundtrip(self):
         blob, _ = pack([entry()])
         data, index = unpack(blob, SCHEMAS, digest(blob))

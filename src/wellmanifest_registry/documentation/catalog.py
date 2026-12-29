@@ -253,7 +253,12 @@ def inspect_payload(row, raw):
     suffix = relative(row["id"]).suffix
     if kind in {"icon.svg", "illustration.svg", "diagram", "infographic"}:
         require(suffix == ".svg", "only static SVG images")
-        static_svg(raw)
+        if kind == "icon.svg":
+            from .icons import icon_source
+
+            icon_source(raw)
+        else:
+            static_svg(raw)
     elif kind == "dsl":
         require(suffix in {".json", ".dsl"}, "unknown DSL representation")
         project_document(raw)

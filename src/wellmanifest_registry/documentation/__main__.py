@@ -29,6 +29,9 @@ def main():
         command.add_argument("--package", required=True, metavar="SHA256=ZIP")
         if action == "asset":
             command.add_argument("--uri", required=True, help="Static artifact URI, outputs SVG to stdout")
+            command.add_argument(
+                "--menu", action="store_true", help="Decorative currentColor icon for a labelled menu"
+            )
         if action != "verify":
             command.add_argument("--project-schema", required=True, type=Path)
             command.add_argument("--project", required=True, help="Registry artifact URI")
@@ -58,6 +61,11 @@ def main():
             project, rows = description(files, index, args.project, args.project_schema.read_bytes())
             svg = static_asset(files, index, args.uri, args.project, project, rows)
             static_svg(svg)
+            if args.menu:
+                from .icons import menu_icon
+
+                require(index[args.uri]["kind"] == "icon.svg", "menu requires a registered icon")
+                svg = menu_icon(args.uri, svg)
             sys.stdout.buffer.write(svg)
             return 0
         elif args.action == "verify":
