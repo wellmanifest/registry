@@ -1,0 +1,150 @@
+{
+  "schema": "wellmanifest.dockuri/manifest/v1",
+  "app": "wellmanifest-registry",
+  "repository": "https://github.com/wellmanifest/registry",
+  "authority": "catalog_only_no_execution_grant",
+  "grants_execution_authority": false,
+  "operations": [
+    {
+      "id": "validate_three_urn_binding",
+      "name": "validate_three_urn_binding",
+      "uri": "proc://wellmanifest-registry/cross-repo/validate-binding/v1",
+      "desc": "Validate a read-only 3-URN cross-repo operation binding fail-closed without mutating state.",
+      "effects": ["pure"],
+      "runtimeRef": "src/wellmanifest_registry/cross_repo.py:validate_three_urn_binding",
+      "tags": ["registry", "gap-reg-resolve-001", "three-urn"],
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["binding"],
+        "properties": {
+          "binding": {"type": "object"}
+        }
+      },
+      "outputSchema": {
+        "type": "array",
+        "items": {"type": "object"}
+      }
+    },
+    {
+      "id": "resolve_cross_repo_registry",
+      "name": "resolve_cross_repo_registry",
+      "uri": "proc://wellmanifest-registry/cross-repo/resolve/v1",
+      "desc": "Resolve 3-URN operation bindings across verified read-only RegistryProjections.",
+      "effects": ["pure"],
+      "runtimeRef": "src/wellmanifest_registry/cross_repo.py:resolve_cross_repo_registry",
+      "tags": ["registry", "gap-reg-resolve-001", "cross-repo"],
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["projections", "bindings"],
+        "properties": {
+          "projections": {"type": "array"},
+          "bindings": {"type": "array", "items": {"type": "object"}},
+          "required_operations": {"type": "array", "items": {"type": "string"}},
+          "allow_partial_gaps": {"type": "boolean"}
+        }
+      },
+      "outputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "id": "load_and_resolve_cross_repo",
+      "name": "load_and_resolve_cross_repo",
+      "uri": "proc://wellmanifest-registry/cross-repo/load-and-resolve/v1",
+      "desc": "Load verified projection files from disk and resolve 3-URN operation bindings read-only.",
+      "effects": ["read"],
+      "runtimeRef": "src/wellmanifest_registry/cross_repo.py:load_and_resolve_cross_repo",
+      "tags": ["registry", "gap-reg-resolve-001", "readback"],
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["projection_specs", "bindings"],
+        "properties": {
+          "projection_specs": {"type": "array"},
+          "bindings": {"type": "array", "items": {"type": "object"}},
+          "required_operations": {"type": "array", "items": {"type": "string"}},
+          "allow_partial_gaps": {"type": "boolean"}
+        }
+      },
+      "outputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "id": "verify_projection",
+      "name": "verify_projection",
+      "uri": "proc://wellmanifest-registry/projection/verify/v1",
+      "desc": "Verify a compiled registry projection file, sidecar digests, optional source freshness, and TTL.",
+      "effects": ["read"],
+      "runtimeRef": "src/wellmanifest_registry/runtime.py:verify_projection",
+      "tags": ["registry", "projection", "verify"],
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["projection_path"],
+        "properties": {
+          "projection_path": {"type": "string"},
+          "root": {"type": ["string", "null"]},
+          "spec_path": {"type": ["string", "null"]},
+          "expected_target_schema": {"type": ["string", "null"]},
+          "verify_extra_artifacts": {"type": "boolean"},
+          "allow_symlinks": {"type": "boolean"},
+          "check_sources": {"type": "boolean"},
+          "check_ttl": {"type": "boolean"},
+          "now": {"type": ["number", "null"]}
+        }
+      },
+      "outputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "id": "resolve_projection_report",
+      "name": "resolve_projection_report",
+      "uri": "proc://wellmanifest-registry/projection/report/v1",
+      "desc": "Resolve a registry spec into a read-only projection verification report without granting authority.",
+      "effects": ["read"],
+      "runtimeRef": "src/wellmanifest_registry/runtime.py:resolve_projection_report",
+      "tags": ["registry", "projection", "report"],
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["spec_path"],
+        "properties": {
+          "spec_path": {"type": "string"},
+          "projection_id": {"type": ["string", "null"]},
+          "root": {"type": ["string", "null"]},
+          "expected_target_schema": {"type": ["string", "null"]},
+          "check_ttl": {"type": "boolean"},
+          "force": {"type": "boolean"},
+          "now": {"type": ["number", "null"]}
+        }
+      },
+      "outputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "id": "compile_registry_spec",
+      "name": "compile_registry_spec",
+      "uri": "proc://wellmanifest-registry/spec/compile/v1",
+      "desc": "Parse and compile Policy DSL v1.1 registry specification text into a validated dictionary.",
+      "effects": ["pure"],
+      "runtimeRef": "src/wellmanifest_registry/parser.py:compile_registry_spec",
+      "tags": ["registry", "policy-dsl", "compile"],
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source"],
+        "properties": {
+          "source": {"type": "string"}
+        }
+      },
+      "outputSchema": {
+        "type": "object"
+      }
+    }
+  ]
+}
