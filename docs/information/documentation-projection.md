@@ -93,6 +93,13 @@ the bytes, then stage approved images separately at `docs/assets/<id>`.
 The ordinary README command never writes assets. Refresh changed
 sources and evidence pins before rebuilding. The template uses root-relative
 Markdown destinations. Included documents use their own directories.
+Keep each functional icon on a `0 0 24 24` viewBox. For a labelled
+[Wellmanifest Menu](https://github.com/wellmanifest/menu/blob/3bcc8b445d4df1b00e8d6b8fd558149c004de212/docs/standard/POLICY.md)
+item, `asset --menu` projects a registered flat path icon as an outline with
+`currentColor`, `aria-hidden="true"` and `focusable="false"`. Check that the
+menu ID is available before adoption. Keep the labelled, fixed-contrast SVG
+and equivalent alt text for Markdown. Review the two views visually.
+
 An ordinary link points to a file. A standalone image of Markdown includes
 its content or selected heading subtree, for example
 `![Severity](artifact://webpage/reader.md#severity)`. A DSL image selects
