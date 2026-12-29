@@ -118,6 +118,7 @@ def render(root, archive, pin, schemas, schema, project_uri, template_uri):
     for entry in index.values():
         if entry["repository"] == owner:
             source = metadata(entry)["path"]
+            require(source.casefold() != "readme.md", "cyclic projection: README output is an input")
             require(read(root, source) == files[entry["id"]], f"source drift: {source}, rebuild package")
     trace, assets, references = [], {}, []
     remaining = 128
@@ -230,7 +231,13 @@ def render(root, archive, pin, schemas, schema, project_uri, template_uri):
     }
 
 
-def publish_local(root, *args, check=False):
+def publish_local(root, *args, check=False, replace_sha256=None):
     data, report = render(root, *args)
-    report["changed"] = update(path_in(root, "README.md"), data, check)
+    report["changed"] = update(
+        path_in(root, "README.md"),
+        data,
+        check,
+        header=(HEADER + "\n").encode(),
+        replace_sha256=replace_sha256,
+    )
     return report

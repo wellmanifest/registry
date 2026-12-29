@@ -111,7 +111,8 @@ def records(entries):
             "invalid artifact fields",
         )
         require(
-            row["sensitivity"] == "public" and row["license"] == "Apache-2.0", "private or unlicensed export"
+            row["sensitivity"] == "public" and row["license"] == "Apache-2.0",
+            "private or unlicensed export",
         )
         key = str(relative(row["id"]))
         require(key == key.lower() and "/" in key and key not in by_id, "duplicate or invalid id")
@@ -265,6 +266,7 @@ def inspect_payload(row, raw):
         require(suffix == ".md", "expected Markdown")
 
         def inspect_destination(url, is_image, raw, block):
+            public_text(unquote(url, errors="strict").encode())
             if url.startswith("artifact://"):
                 dep = url.removeprefix("artifact://").split("#", 1)[0]
                 require(dep in row["dependencies"], "undeclared reference")

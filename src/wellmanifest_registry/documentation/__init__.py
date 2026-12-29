@@ -99,9 +99,15 @@ def relative(name):
     return PurePosixPath(name)
 
 
+def no_symlinks(path):
+    absolute = path.absolute()
+    require(not any(p.is_symlink() for p in (absolute, *absolute.parents)), "symlink in path")
+
+
 def path_in(root, name):
     path = Path(root)
-    require(path.is_dir() and not path.is_symlink(), "invalid root")
+    no_symlinks(path)
+    require(path.is_dir(), "invalid root")
     for part in relative(name).parts:
         path /= part
         require(not path.is_symlink(), f"symlink in {name}")
@@ -114,21 +120,31 @@ def read(root, name):
     return path.read_bytes()
 
 
-def update(path, data, check=False):
+def update(path, data, check=False, *, header=None, replace_sha256=None):
     """Only replace the requested regular target. Avoid churn on a second pass."""
-    require(not path.is_symlink(), "symlink output")
+    no_symlinks(path)
+    original = None
     if path.exists():
         require(path.is_file(), "not a regular output")
-        if path.read_bytes() == data:
+        original = path.read_bytes()
+        if original == data:
             return False
     if check:
         raise ValueError(f"drift: {path.name}. Edit README.template.md, docs/ or README.dsl")
+    if replace_sha256 is not None:
+        require(original is not None and digest(original) == replace_sha256, "baseline SHA-256 mismatch")
+    elif original is not None and header is not None:
+        require(original.startswith(header), "manual README needs a reviewed --replace-sha256")
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
         tmp = Path(out.name)
         try:
             out.write(data)
             out.flush()
             os.fchmod(out.fileno(), 0o644)
+            no_symlinks(path)
+            require(
+                (path.read_bytes() if path.exists() else None) == original, "output changed during render"
+            )
             os.replace(tmp, path)
         finally:
             tmp.unlink(missing_ok=True)
@@ -143,7 +159,7 @@ def public_text(raw):
             r"(?i)(?:/home/|/Users/|\b[A-Z]:[\\/]|\bfile:(?=\S)|/tmp/|/root/|/run/user/|/var/log/|\.subactor/|"
             r"\b(?:password|passwd|secret|access[_-]?token|api[_-]?key)\b[\"']?\s*[:=]\s*\S|"
             r"\b(?:gh[ousr]_|github_pat_)[a-z0-9_]{12,}|https?://[^/\s]+@|"
-            r"[\x00-\x08\x0b\x0c\x0e-\x1f\u202a-\u202e\u2066-\u2069])",
+            r"[\x00-\x08\x0b\x0c\x0e-\x1f\x85\u2028-\u202e\u2066-\u2069])",
             text,
         ),
         "non-public or unsafe text",

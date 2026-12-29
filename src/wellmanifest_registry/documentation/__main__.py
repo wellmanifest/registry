@@ -35,6 +35,8 @@ def main():
         if action in ("render", "check"):
             command.add_argument("--root", required=True, type=Path)
             command.add_argument("--template", required=True, help="Registry artifact URI")
+        if action == "render":
+            command.add_argument("--replace-sha256", help="Reviewed digest of the README being migrated")
 
     def pinned(pair):
         pin, path = pair.split("=", 1)
@@ -71,6 +73,7 @@ def main():
                 args.project,
                 args.template,
                 check=args.action == "check",
+                replace_sha256=getattr(args, "replace_sha256", None),
             )
         print(json.dumps(report, ensure_ascii=False, sort_keys=True))
     except (

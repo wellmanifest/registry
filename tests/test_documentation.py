@@ -117,7 +117,10 @@ class DocumentationTest(unittest.TestCase):
             pack([entry(), entry("other/policy.svg", path="docs/icons/policy.svg")])
         with self.assertRaisesRegex(ValueError, "cyclic"):
             pack(
-                [entry(dependencies=["icons/b.svg"]), entry("icons/b.svg", dependencies=["icons/policy.svg"])]
+                [
+                    entry(dependencies=["icons/b.svg"]),
+                    entry("icons/b.svg", dependencies=["icons/policy.svg"]),
+                ]
             )
 
     def test_no_hidden_or_tampered_member(self):
@@ -278,6 +281,26 @@ class DocumentationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "non-public"):
             pack([entry("docs/x.json", raw, "script")], {"docs/x.json": raw})
 
+    def test_symlink_ancestor_of_output_directory(self):
+        from wellmanifest_registry.documentation import read, update
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "alias").symlink_to(root)
+            (root / "nested").mkdir()
+            (root / "nested/file").write_bytes(b"safe")
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                read(root / "alias/nested", "file")
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                update(root / "alias/nested/file", b"changed")
+            self.assertEqual((root / "nested/file").read_bytes(), b"safe")
+
+    def test_escaped_nonpublic_markdown(self):
+        for dest in ("%2Fhome%2Falice%2Fproject", "https://example.org/%2Fhome%2Falice"):
+            raw = f"[link]({dest})".encode()
+            with self.subTest(dest=dest), self.assertRaises(ValueError):
+                pack([entry("docs/x.md", raw, "markdown")], {"docs/x.md": raw})
+
     def test_broken_links(self):
         from wellmanifest_registry.documentation.markdown import check_links
 
@@ -411,6 +434,39 @@ class RenderTest(unittest.TestCase):
         self.assertIn(
             b"[here](#detail) [there](docs/m/note.md#unrelated)", (self.root / "README.md").read_bytes()
         )
+
+    def test_migration_requires_the_reviewed_manual_readme(self):
+        inputs = self.inputs()
+        readme = self.root / "README.md"
+        manual = b"# Original\n\nLegal notice.\n"
+        readme.write_bytes(manual)
+        with self.assertRaisesRegex(ValueError, "manual README"):
+            self.publish(*inputs)
+        with self.assertRaisesRegex(ValueError, "baseline"):
+            self.publish(*inputs, replace_sha256="0" * 64)
+        self.assertEqual(readme.read_bytes(), manual)
+        self.assertTrue(self.publish(*inputs, replace_sha256=digest(manual))["changed"])
+        self.assertFalse(self.publish(*inputs, replace_sha256=digest(manual))["changed"])
+        readme.unlink()
+        with self.assertRaisesRegex(ValueError, "baseline"):
+            self.publish(*inputs, replace_sha256=digest(manual))
+        self.assertFalse(readme.exists())
+
+    def test_output_is_never_an_input(self):
+        self.note = b"# Cover\n\n## Topic\n\nOriginal text.\n"
+        args = list(self.inputs())
+        data, _ = unpack(args[1], SCHEMAS, args[2])
+        rows = decode(data["entries.json"])["entries"]
+        row = next(item for item in rows if item["id"] == "m/note.md")
+        row["path"] = "README.md"
+        data["README.md"] = data[row["id"]]
+        readme = self.root / "README.md"
+        readme.write_bytes(self.note)
+        args[1], _ = pack(rows, data)
+        args[2] = digest(args[1])
+        with self.assertRaisesRegex(ValueError, "output is an input"):
+            self.publish(*args, replace_sha256=digest(self.note))
+        self.assertEqual(readme.read_bytes(), self.note)
 
     @unittest.skipUnless(find_spec("project_ssot"), "requires the pinned project-ssot reader")
     def test_native_document_project(self):
