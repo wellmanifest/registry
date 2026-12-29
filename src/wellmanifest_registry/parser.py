@@ -16,7 +16,7 @@ BLOCK_KINDS = ("SOURCE", "PROJECTION", "PROFILE", "DEFAULTS")
 V1_1_OPERATORS = {"STARTS_WITH", "ENDS_WITH", "GLOB", "SUBSET"}
 BUILTIN_FUNCTIONS = {"COUNT", "UNIQUE", "HAS_FIELDS", "ALL_HAVE", "LEN"}
 VALID_SOURCE_KINDS = frozenset(
-    {"uri-function", "connector", "soa-service", "poa-process", "artifact", "fleet-policy"}
+    {"uri-function", "connector", "soa-service", "poa-process", "artifact", "fleet-policy", "ui-component"}
 )
 VALID_FORMATS = frozenset({"repo-json@1", "wire-json@1"})
 

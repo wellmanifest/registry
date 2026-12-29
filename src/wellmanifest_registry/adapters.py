@@ -465,6 +465,100 @@ def _adapt_poa_catalog(source: dict[str, Any], rel: str, raw: bytes, doc: Any) -
     return entries
 
 
+UI_COMPONENT_RENDER_MODES = frozenset({"html", "svg_document", "svg_image"})
+UI_COMPONENT_DEFINITION_KINDS = frozenset({"component", "layout", "theme", "view"})
+UI_COMPONENT_CACHE_POLICIES = frozenset({"none", "org_scoped_read_only"})
+
+
+def _string_list(raw: Any) -> list[str]:
+    if not isinstance(raw, list):
+        return []
+    return [str(v).strip() for v in raw if isinstance(v, str) and v.strip()]
+
+
+def _adapt_ui_component_catalog(source: dict[str, Any], rel: str, raw: bytes, doc: Any) -> list[dict[str, Any]]:
+    if isinstance(doc, dict):
+        raw_items = doc.get("components")
+        if raw_items is None:
+            raw_items = doc.get("entries")
+        if raw_items is None:
+            raw_items = [doc] if ("uri" in doc or "urn" in doc) else []
+        default_system = str(doc.get("system") or "unknown")
+    elif isinstance(doc, list):
+        raw_items = doc
+        default_system = "unknown"
+    else:
+        return []
+
+    entries: list[dict[str, Any]] = []
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        cand = _base_candidate(source, rel, raw, item)
+        cand["has_secret_literal"] = bool(cand.get("has_secret_literal") or _scan_inline_secrets(item))
+
+        uri = str(item.get("uri") or item.get("urn") or "").strip()
+        if not uri or ("://" not in uri and not uri.startswith("urn:")):
+            raise RegistryError(
+                "REG-DOM-006",
+                f"ui-component entry in {rel} requires a non-empty uri or urn",
+            )
+
+        render_mode = str(item.get("render_mode") or item.get("renderMode") or "html").strip()
+        if render_mode not in UI_COMPONENT_RENDER_MODES:
+            raise RegistryError(
+                "REG-DOM-006",
+                f"ui-component {uri!r} in {rel} has unsupported render_mode {render_mode!r}",
+            )
+
+        definition_kind = str(item.get("definition_kind") or item.get("definitionKind") or "component").strip()
+        if definition_kind not in UI_COMPONENT_DEFINITION_KINDS:
+            raise RegistryError(
+                "REG-DOM-006",
+                f"ui-component {uri!r} in {rel} has unsupported definition_kind {definition_kind!r}",
+            )
+
+        cache_policy = str(item.get("cache_policy") or item.get("cachePolicy") or "none").strip()
+        if cache_policy not in UI_COMPONENT_CACHE_POLICIES:
+            raise RegistryError(
+                "REG-DOM-006",
+                f"ui-component {uri!r} in {rel} has unsupported cache_policy {cache_policy!r}",
+            )
+
+        raw_effects = item.get("effects")
+        effects = _norm_effects(raw_effects) if raw_effects else ["read"]
+
+        cand.update(
+            {
+                "id": str(item.get("id") or uri),
+                "uri": uri,
+                "name": str(item.get("name") or item.get("id") or uri),
+                "desc": str(item.get("desc") or item.get("description") or item.get("summary") or ""),
+                "kind": str(item.get("kind") or "panel"),
+                "system": str(item.get("system") or default_system),
+                "definition_kind": definition_kind,
+                "render_mode": render_mode,
+                "layout_engine": str(item.get("layout_engine") or item.get("layoutEngine") or "css-grid"),
+                "runtime_ref": str(item.get("runtime_ref") or item.get("runtimeRef") or ""),
+                "cache_policy": cache_policy,
+                "effects": effects,
+                "events": _string_list(item.get("events")),
+                "states": _string_list(item.get("states")),
+                "locales": _string_list(item.get("locales")),
+                "themes": _string_list(item.get("themes")),
+                "tags": _string_list(item.get("tags")),
+            }
+        )
+        for k in ("repository", "revision", "owner"):
+            if isinstance(item.get(k), str) and item[k].strip():
+                cand[k] = item[k].strip()
+        for k in ("input_schema", "output_schema"):
+            if k in item and item[k] is not None:
+                cand[k] = item[k]
+        entries.append(cand)
+    return entries
+
+
 _GENERIC_SCALAR_FIELDS = (
     "name",
     "desc",
@@ -1059,6 +1153,8 @@ def _load_source_candidates_and_digests(
             candidates.extend(_adapt_soa_catalog(source, rel, raw, doc))
         elif adapter.startswith("poa-descriptor"):
             candidates.extend(_adapt_poa_catalog(source, rel, raw, doc))
+        elif adapter.startswith("ui-component-catalog"):
+            candidates.extend(_adapt_ui_component_catalog(source, rel, raw, doc))
         elif adapter.startswith("json-entries"):
             candidates.extend(_adapt_generic_entries(source, rel, raw, doc, fields))
         else:
