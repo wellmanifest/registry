@@ -234,6 +234,7 @@ def policy(rows, files):
                     "CHILDREN": [f"artifact://{key}#{x['id']}" for x in children],
                     "CHILD_DIGESTS": ["sha256:" + x["sha256"] for x in children],
                     "CHILD_SPANS": [f"{x['start']}:{x['end']}" for x in children],
+                    "CHILD_BYTE_SPANS": [f"{x['byte_start']}:{x['byte_end']}" for x in children],
                     "CHILD_KINDS": [x["kind"] for x in children],
                     "CHILD_PARENTS": [x["parent"] or "" for x in children],
                     "CHILD_IDENTITY": [x["identity"] for x in children],

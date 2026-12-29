@@ -11,7 +11,8 @@ from markdown_it.rules_inline import image, link
 from . import digest, path_in, require
 
 MENU = "<!-- TOC -->"
-SECTION = re.compile(r"<!-- docs:section ([a-z0-9][a-z0-9_-]*) -->")
+# Accept existing Docs markers and the portable conversation-protocol comment.
+SECTION = re.compile(r"<!--(?: docs:section |\s*artifact-id:\s*)([A-Za-z0-9][A-Za-z0-9._:-]*)\s*-->")
 MD = MarkdownIt("commonmark").enable(["table", "strikethrough"])
 
 
@@ -36,22 +37,25 @@ def sections(text):
     """Heading and fenced-block identities include exact source bytes, in order."""
     lines = text.splitlines(keepends=True)
     tokens = MD.parse(text)
+    offsets = [0]
+    for line in lines:
+        offsets.append(offsets[-1] + len(line.encode("utf-8")))
     slugs, explicit, result, stack = set(), set(), [], []
+    markers = {}
+    for token in tokens:
+        if token.type == "html_block" and (marker := SECTION.fullmatch(token.content.strip())):
+            require(marker[1] not in explicit, "duplicate section id")
+            explicit.add(marker[1])
+            markers[token.map[0]] = marker[1]
     for i, t in enumerate(tokens):
         if t.type not in ("heading_open", "fence"):
             continue
         start, end = t.map
-        marker = SECTION.fullmatch(lines[start - 1].strip()) if start else None
-        if marker and not any(x.type == "html_block" and x.map[0] == start - 1 for x in tokens):
-            marker = None
-        identity = marker[1] if marker else None
-        if identity:
-            require(identity not in explicit, "duplicate section id")
-            explicit.add(identity)
+        identity = markers.get(start - 1)
         if t.type == "heading_open":
             level = int(t.tag[1:])
             while stack and stack[-1]["level"] >= level:
-                stack.pop()["end"] = start - bool(marker)
+                stack.pop()["end"] = start - bool(identity)
             title = "".join(
                 x.content for x in tokens[i + 1].children if x.type in {"text", "code_inline", "image"}
             ).strip()
@@ -87,6 +91,7 @@ def sections(text):
         require(item["id"] not in seen, "duplicate child id")
         seen.add(item["id"])
         raw = "".join(lines[item["start"] : item["end"]]).encode()
+        item["byte_start"], item["byte_end"] = offsets[item["start"]], offsets[item["end"]]
         item["sha256"] = digest(raw)
     require(all(i["id"] == i.get("anchor") or i["id"] not in slugs for i in result), "ambiguous section id")
     return result

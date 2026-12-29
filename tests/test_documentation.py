@@ -235,6 +235,29 @@ class DocumentationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "fragment"):
             select(body, "absent")
 
+    def test_artifact_index_comments_share_ids_and_utf8_ranges(self):
+        from wellmanifest_registry.documentation.markdown import (
+            rewrite,
+            sections,
+            select,
+        )
+
+        text = (
+            "<!-- artifact-id: sec:1 -->\r\n# Zażółć\r\n\r\n"
+            "<!-- artifact-id: demo-file -->\r\n```text\r\n<!-- artifact-id: sec:1 -->\r\n```\r\n"
+            "<!-- docs:section next -->\r\n# Other\r\n"
+        )
+        records = sections(text)
+        self.assertEqual([x["id"] for x in records], ["sec:1", "demo-file", "next"])
+        self.assertEqual(records[1]["parent"], "sec:1")
+        self.assertEqual(rewrite(text, lambda *_: self.fail()), text)
+        for record in records:
+            raw = text.encode()[record["byte_start"] : record["byte_end"]]
+            self.assertEqual(raw, select(text, record["id"]).encode())
+            self.assertEqual(digest(raw), record["sha256"])
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            sections(text.replace("docs:section next", "artifact-id: sec:1"))
+
     def test_filesystem_bounds(self):
         from wellmanifest_registry.documentation import read, update
 
