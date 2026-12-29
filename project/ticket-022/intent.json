@@ -1,0 +1,92 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-022",
+  "summary": "Document offline artifact projections and isolate optional readers (PLF-26116)",
+  "workstream": "integration",
+  "classification": {
+    "kind": "FEATURE",
+    "priority": "P1",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-022/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "docs/README.md",
+    "docs/information/documentation-projection.md",
+    "pyproject.toml"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "361260ff194888939a72aaf15504d2e98b0c81b4",
+    "targetBranch": "main",
+    "outcome": "Keep the optional documentation adapters installable and document the reviewed inputs and fail-closed checks.",
+    "nonGoals": [
+      "No new registry, DSL, runtime launch or release. No changes to application files."
+    ],
+    "complexity": "L",
+    "estimatedMinutes": 45,
+    "budgets": {
+      "maxImplementationFiles": 3,
+      "maxAffectedComponents": 2,
+      "maxPublicInterfaceChanges": 1,
+      "maxRuntimeDependencies": 3
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Use optional dependencies to keep all existing Registry installations dependency free. Integrate with ticket-021 only after review.",
+      "components": [
+        {
+          "name": "documentation",
+          "paths": [
+            "docs/README.md",
+            "docs/information/documentation-projection.md"
+          ]
+        },
+        {
+          "name": "packaging",
+          "paths": [
+            "pyproject.toml"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert this integration and the dependent adapter via the normal review process."
+    },
+    "runtimeDependencies": [
+      "jsonschema",
+      "markdown-it-py",
+      "defusedxml"
+    ],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "wellman check",
+          "./project/governance-check.sh"
+        ],
+        "evidence": "Validate document and index against the adopted Docs pin."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "git diff --check"
+        ],
+        "evidence": "Confirm the core dependency set is empty and the optional documentation readers are pinned."
+      }
+    ]
+  }
+}
