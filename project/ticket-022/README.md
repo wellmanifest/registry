@@ -11,7 +11,11 @@
 PLF-26116, SESSION_EXECUTION_AUTHORIZATION, Atlas r6.57. Integration
 companion to ticket-021. Document the opt-in commands, safety boundary and
 backward-compatible adoption. Isolate all readers in the documentation extra.
-Apply only after the separate application change passes review. No publishing.
+Apply only after the separate application change passes review.
+
+On 2026-12-29 the owner authorized this change for protected review and
+merge into `main`. The independent Validator must approve the exact head.
+The request excludes releases and deployment.
 
 ## Acceptance criteria
 
