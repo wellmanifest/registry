@@ -1,0 +1,78 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-025",
+  "summary": "Add read-only catalog projection to URI Bus evidence metadata records",
+  "workstream": "application",
+  "classification": {
+    "kind": "SERVICE",
+    "priority": "P1",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-025/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellmanifest_registry/evidence_projection.py",
+    "tests/test_evidence_projection.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "00da73ed342ac0867870249e81623167cbdc17df",
+    "targetBranch": "main",
+    "outcome": "Add pure stdlib read-only catalog projection (src/wellmanifest_registry/evidence_projection.py) mapping cross-repo resolution outputs into URI Bus metadata-only records without overclaiming runtime test or acceptance status.",
+    "nonGoals": [
+      "No runtime dependency on uribus, no mutation, no edits to operations/dockuri.json.",
+      "No execution, import, merge, or acceptance authority granted."
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 20,
+    "budgets": {
+      "maxImplementationFiles": 2,
+      "maxAffectedComponents": 1,
+      "maxPublicInterfaceChanges": 1,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Add pure read-only projector in src/wellmanifest_registry/evidence_projection.py enforcing catalog_only_no_execution_grant authority, hygiene guards, and honest declared/unknown_or_not_run state bounds.",
+      "components": [
+        {
+          "name": "registry-evidence-projection",
+          "paths": [
+            "src/wellmanifest_registry/evidence_projection.py",
+            "tests/test_evidence_projection.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [
+        "Add project_resolution_to_evidence_metadata() in src/wellmanifest_registry/evidence_projection.py."
+      ],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the merge commit."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m unittest discover -s tests -p 'test_*.py'",
+          "ruff check src/wellmanifest_registry/evidence_projection.py tests/test_evidence_projection.py",
+          "PYTHONDONTWRITEBYTECODE=1 ./project/governance-check.sh"
+        ],
+        "evidence": "project/ticket-025/README.md"
+      }
+    ]
+  }
+}
