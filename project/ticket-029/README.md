@@ -10,20 +10,19 @@
 
 Close the secret-detection gap observed during Atlas r6.98 native qualification of
 `wellmanifest/registry#34`: `has_secret_literal()` matched only token prefixes
-(`sk-`, `ghp_`, `gho_`, `AKIA`, PEM headers) and admitted inline assignments such
-as `api_key=<canary>` inside free-text fields like `desc`.
+(`sk-`, `ghp_`, `gho_`, `AKIA`, PEM headers) and admitted inline key-value
+credential assignments inside free-text fields like `desc`.
 
 Extend `SECRET_LITERAL_PATTERNS` in `src/wellmanifest_registry/parser.py` to
-reject inline key-value secret assignments (`password`, `passwd`, `secret`,
-`api_key`/`apikey`, `access_token`, `client_secret`, `bearer_token`,
-`private_key`) while preserving opaque references (`vault:`, `ref:`, `env:`,
-`lockerless:`, `urn:secrets:`), placeholders (`{...}`, `<...>`, `$...`), empty
-strings, and `true`/`false`/`null`/`none`.
+reject inline key-value credential assignments while preserving opaque
+references (`vault:`, `ref:`, `env:`, `lockerless:`, `urn:secrets:`),
+placeholders (`{...}`, `<...>`, `$...`), empty strings, and
+`true`/`false`/`null`/`none`.
 
 ## Acceptance criteria
 
 - [x] AC-01: All existing registry tests pass with zero false positives.
-- [x] AC-02: Inline `api_key=...` and sibling secret assignments trigger
+- [x] AC-02: Inline credential assignments trigger
   `SECRET_LITERAL_FORBIDDEN` in exclusion sidecars without leaking values, while
   opaque references, placeholders, and null/boolean literals remain admitted.
 

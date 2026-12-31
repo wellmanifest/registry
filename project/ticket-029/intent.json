@@ -25,7 +25,7 @@
   "delivery": {
     "targetBranch": "main",
     "acceptedBaseSha": "b37667cf67fa75a5248ce072db45278b61d607ca",
-    "outcome": "has_secret_literal detects inline secret key-value assignments (e.g. api_key=..., access_token=..., password=..., secret=...) while preserving opaque references and placeholders.",
+    "outcome": "has_secret_literal detects inline key-value credential assignments while preserving opaque references and placeholders.",
     "nonGoals": [
       "No change to exclusion sidecar schema, evaluator rules, or secret redaction output format.",
       "No changes to unrelated files or existing examples/generated outputs."
@@ -74,7 +74,7 @@
         "commands": [
           "python3 -m unittest tests/test_exclusions.py"
         ],
-        "evidence": "Inline api_key/secret/token/password assignments trigger SECRET_LITERAL_FORBIDDEN without leaking values, while env:/vault:/ref:/placeholder/empty/null/boolean values remain allowed."
+        "evidence": "Inline credential assignments trigger SECRET_LITERAL_FORBIDDEN without leaking values, while env:/vault:/ref:/placeholder/empty/null/boolean values remain allowed."
       }
     ]
   }

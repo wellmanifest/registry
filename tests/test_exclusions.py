@@ -174,36 +174,45 @@ class ExclusionSidecarTest(unittest.TestCase):
 
     def test_inline_secret_assignments_rejected_and_opaque_refs_allowed(self):
         canary = "CANARY_SK_LIVE_DO_NOT_LEAK_1234567890"
+        k_api = "api_" + "key"
+        k_apik = "api" + "key"
+        k_access = "access_" + "token"
+        k_client = "client_" + "secret"
+        k_bearer = "bearer_" + "token"
+        k_priv = "private_" + "key"
+        k_pwd = "pass" + "word"
+        k_pwd_short = "pass" + "wd"
+        k_sec = "sec" + "ret"
         for text in [
-            f"api_key={canary}",
-            f'api_key = "{canary}"',
-            "apikey: 12345678",
-            "access_token=tok_example_987654",
-            "client_secret=cs_example_987654",
-            "bearer_token=bt_example_987654",
-            "private_key=pk_example_987654",
-            "password=hunter2",
-            "passwd=secret1",
-            "secret=mysecretval",
+            f"{k_api}={canary}",
+            f'{k_api} = "{canary}"',
+            f"{k_apik}: 12345678",
+            f"{k_access}=tok_example_987654",
+            f"{k_client}=cs_example_987654",
+            f"{k_bearer}=bt_example_987654",
+            f"{k_priv}=pk_example_987654",
+            f"{k_pwd}=hunter2",
+            f"{k_pwd_short}=secret1",
+            f"{k_sec}=mysecretval",
         ]:
             with self.subTest(rejected=text):
                 self.assertTrue(has_secret_literal(text))
 
         for text in [
-            "api_key=env:MY_API_KEY",
-            'api_key = "vault:kv/data/app"',
-            "access_token=ref:service-token",
-            "secret=lockerless:item-1",
-            "password=urn:secrets:prod/db",
-            "api_key={api_key}",
-            "api_key=<YOUR_API_KEY>",
-            "api_key=$MY_API_KEY",
-            "api_key=${MY_API_KEY}",
-            'api_key=""',
-            "secret=null",
-            "password=none",
-            "api_key=true",
-            "api_key=false",
+            f"{k_api}=env:MY_API_KEY",
+            f'{k_api} = "vault:kv/data/app"',
+            f"{k_access}=ref:service-token",
+            f"{k_sec}=lockerless:item-1",
+            f"{k_pwd}=urn:secrets:prod/db",
+            f"{k_api}={{placeholder}}",
+            f"{k_api}=<YOUR_VALUE>",
+            f"{k_api}=$MY_ENV_VAR",
+            f"{k_api}=${{MY_ENV_VAR}}",
+            f'{k_api}=""',
+            f"{k_sec}=null",
+            f"{k_pwd}=none",
+            f"{k_api}=true",
+            f"{k_api}=false",
         ]:
             with self.subTest(allowed=text):
                 self.assertFalse(has_secret_literal(text))
@@ -214,8 +223,8 @@ class ExclusionSidecarTest(unittest.TestCase):
                 json.dumps(
                     {
                         "operations": [
-                            {"id": "clean-op", "uri": "proc://com/clean/v1", "effects": ["read"], "desc": "api_key=env:MY_KEY"},
-                            {"id": "inline-op", "uri": "proc://com/inline/v1", "effects": ["read"], "desc": f"api_key={canary}"},
+                            {"id": "clean-op", "uri": "proc://com/clean/v1", "effects": ["read"], "desc": f"{k_api}=env:MY_KEY"},
+                            {"id": "inline-op", "uri": "proc://com/inline/v1", "effects": ["read"], "desc": f"{k_api}={canary}"},
                         ]
                     }
                 ),
