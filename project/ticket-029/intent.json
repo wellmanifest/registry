@@ -1,0 +1,81 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-029",
+  "summary": "Detect inline secret assignments in has_secret_literal",
+  "workstream": "application",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P1",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-029/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellmanifest_registry/parser.py",
+    "tests/test_exclusions.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "targetBranch": "main",
+    "acceptedBaseSha": "b37667cf67fa75a5248ce072db45278b61d607ca",
+    "outcome": "has_secret_literal detects inline key-value credential assignments while preserving opaque references and placeholders.",
+    "nonGoals": [
+      "No change to exclusion sidecar schema, evaluator rules, or secret redaction output format.",
+      "No changes to unrelated files or existing examples/generated outputs."
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 20,
+    "budgets": {
+      "maxImplementationFiles": 2,
+      "maxAffectedComponents": 1,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "runtimeDependencies": [],
+    "architecture": {
+      "status": "accepted",
+      "decision": "Extend SECRET_LITERAL_PATTERNS in parser.py with a case-insensitive key-value assignment pattern excluding opaque reference prefixes, placeholders, and empty/boolean/null literals.",
+      "components": [
+        {
+          "name": "secret-literal-scanner",
+          "paths": [
+            "src/wellmanifest_registry/parser.py",
+            "tests/test_exclusions.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "rollback": "Revert the pattern added to SECRET_LITERAL_PATTERNS in parser.py and its tests.",
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      }
+    },
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "python3 -m unittest discover -s tests -p 'test_*.py'"
+        ],
+        "evidence": "All existing tests pass with zero false positives."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "python3 -m unittest tests/test_exclusions.py"
+        ],
+        "evidence": "Inline credential assignments trigger SECRET_LITERAL_FORBIDDEN without leaking values, while env:/vault:/ref:/placeholder/empty/null/boolean values remain allowed."
+      }
+    ]
+  }
+}
