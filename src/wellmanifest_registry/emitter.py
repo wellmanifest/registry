@@ -11,6 +11,7 @@ from typing import Any
 from . import __version__
 from .adapters import collect_sources_and_digests
 from .evaluator import evaluate_spec
+from .exclusions import build_exclusion_records, render_exclusion_sidecar
 from .parser import RegistryError, compile_registry_spec
 
 GENERATOR_COMPAT_VERSION = "0.1.0"
@@ -86,6 +87,8 @@ def run_registry_pipeline(
     root: Path | None = None,
     write: bool = False,
     check: bool = False,
+    emit_exclusions: bool = False,
+    exclusions_dir: Path | None = None,
     preloaded_candidates: dict[str, list[dict[str, Any]]] | None = None,
     preloaded_source_tracking: tuple[list[dict[str, str]], str] | None = None,
 ) -> dict[str, Any]:
@@ -106,6 +109,7 @@ def run_registry_pipeline(
             source_tracking_cache = (digest_list, source_fp)
 
     evaluated = evaluate_spec(spec, candidates_by_source)
+    exclusions_by_proj = build_exclusion_records(spec, candidates_by_source, evaluated)
     outputs_report: list[dict[str, Any]] = []
     has_workspace_ci = any(
         str(src.get("adapter") or "").startswith("workspace-ci") for src in spec.get("sources", [])
@@ -182,6 +186,27 @@ def run_registry_pipeline(
             sidecar["sourceFingerprint"] = source_fingerprint
             sidecar["sourceDigests"] = source_digests
         sidecar_bytes = _format_json(sidecar, "repo-json@1")
+        excl_path: Path | None = None
+        excl_bytes: bytes | None = None
+        excl_rel: str | None = None
+        if emit_exclusions or exclusions_dir is not None:
+            excl_rows = exclusions_by_proj[pid]
+            excl_bytes = render_exclusion_sidecar(
+                pid,
+                spec_sha256=spec["spec_sha256"],
+                target_output=proj["output"],
+                admitted_count=len(entries),
+                excluded_rows=excl_rows,
+            )
+            if exclusions_dir is not None:
+                excl_base = exclusions_dir.resolve()
+                excl_path = (excl_base / f"{stem.name}.exclusions.json").resolve()
+                if not excl_path.is_relative_to(excl_base):
+                    raise RegistryError("REG-SEC-001", f"exclusion sidecar escapes dir: {excl_path}")
+                excl_rel = str(excl_path)
+            else:
+                excl_rel = f"{Path(proj['output']).with_suffix('').as_posix()}.exclusions.json"
+                excl_path = _safe_output_path(base_root, excl_rel)
 
         if check:
             if not out_path.is_file():
@@ -195,27 +220,35 @@ def run_registry_pipeline(
             for epath, ebytes in extra_files:
                 if not epath.is_file() or epath.read_bytes() != ebytes:
                     raise RegistryError("REG-DRIFT-001", f"extra projection artifact drifted: {epath.name}")
+            if excl_path is not None and excl_bytes is not None:
+                if not excl_path.is_file() or excl_path.read_bytes() != excl_bytes:
+                    raise RegistryError("REG-DRIFT-001", f"exclusion sidecar drifted: {excl_rel}")
 
         if write:
             _atomic_write_bytes(out_path, payload_bytes)
             _atomic_write_bytes(meta_path, sidecar_bytes)
             for epath, ebytes in extra_files:
                 _atomic_write_bytes(epath, ebytes)
+            if excl_path is not None and excl_bytes is not None:
+                _atomic_write_bytes(excl_path, excl_bytes)
 
-        outputs_report.append(
-            {
-                "projection_id": pid,
-                "output": proj["output"],
-                "entry_count": len(entries),
-                "artifactSha256": artifact_sha,
-                "semanticSha256": semantic_sha,
-                "extra": [e["path"] for e in extra_artifacts],
-            }
-        )
+        out_entry: dict[str, Any] = {
+            "projection_id": pid,
+            "output": proj["output"],
+            "entry_count": len(entries),
+            "excluded_count": len(exclusions_by_proj[pid]),
+            "artifactSha256": artifact_sha,
+            "semanticSha256": semantic_sha,
+            "extra": [e["path"] for e in extra_artifacts],
+        }
+        if excl_rel is not None:
+            out_entry["exclusions_sidecar"] = excl_rel
+        outputs_report.append(out_entry)
 
     return {
         "schema": "wellmanifest.registry/build-report/v1",
         "spec_sha256": spec["spec_sha256"],
         "projections": outputs_report,
         "explain": evaluated["explain"],
+        "exclusions": exclusions_by_proj,
     }
