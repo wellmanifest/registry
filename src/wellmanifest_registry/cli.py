@@ -39,14 +39,19 @@ def main(argv: Iterable[str] | None = None) -> int:
     p_build.add_argument("spec", type=Path)
     p_build.add_argument("--root", type=Path, default=None)
     p_build.add_argument("--check", action="store_true", help="Fail closed if files differ instead of writing")
+    p_build.add_argument("--exclusions", action="store_true", help="Also emit typed *.exclusions.json sidecars")
+    p_build.add_argument("--exclusions-dir", type=Path, default=None, help="Directory for typed *.exclusions.json sidecars")
 
     p_check = sub.add_parser("check", help="Verify generated projections match DSL without writing")
     p_check.add_argument("spec", type=Path)
     p_check.add_argument("--root", type=Path, default=None)
+    p_check.add_argument("--exclusions", action="store_true", help="Also verify typed *.exclusions.json sidecars")
+    p_check.add_argument("--exclusions-dir", type=Path, default=None, help="Directory for typed *.exclusions.json sidecars")
 
     p_exp = sub.add_parser("explain", help="Print per-entry rule admission/rejection trace")
     p_exp.add_argument("spec", type=Path)
     p_exp.add_argument("--root", type=Path, default=None)
+    p_exp.add_argument("--exclusions", action="store_true", help="Print typed per-projection exclusion records")
 
     p_verify = sub.add_parser("verify", help="Verify a generated projection + sidecar fail-closed for runtime use")
     p_verify.add_argument("projection", type=Path)
@@ -85,17 +90,45 @@ def main(argv: Iterable[str] | None = None) -> int:
             print(json.dumps(spec, ensure_ascii=False, indent=2, sort_keys=True))
         elif args.command == "build":
             if args.check:
-                report = run_registry_pipeline(args.spec, root=args.root, write=False, check=True)
+                run_registry_pipeline(
+                    args.spec,
+                    root=args.root,
+                    write=False,
+                    check=True,
+                    emit_exclusions=args.exclusions,
+                    exclusions_dir=args.exclusions_dir,
+                )
                 print("REGISTRY-CHECK-PASS")
             else:
-                report = run_registry_pipeline(args.spec, root=args.root, write=True, check=False)
-                print(json.dumps({k: v for k, v in report.items() if k != "explain"}, indent=2, sort_keys=True))
+                report = run_registry_pipeline(
+                    args.spec,
+                    root=args.root,
+                    write=True,
+                    check=False,
+                    emit_exclusions=args.exclusions,
+                    exclusions_dir=args.exclusions_dir,
+                )
+                print(
+                    json.dumps(
+                        {k: v for k, v in report.items() if k not in {"explain", "exclusions"}},
+                        indent=2,
+                        sort_keys=True,
+                    )
+                )
         elif args.command == "check":
-            run_registry_pipeline(args.spec, root=args.root, write=False, check=True)
+            run_registry_pipeline(
+                args.spec,
+                root=args.root,
+                write=False,
+                check=True,
+                emit_exclusions=args.exclusions,
+                exclusions_dir=args.exclusions_dir,
+            )
             print("REGISTRY-CHECK-PASS")
         elif args.command == "explain":
             report = run_registry_pipeline(args.spec, root=args.root, write=False, check=False)
-            print(json.dumps(report["explain"], ensure_ascii=False, indent=2, sort_keys=True))
+            payload = report["exclusions"] if args.exclusions else report["explain"]
+            print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
         elif args.command == "verify":
             res = verify_projection(
                 args.projection,

@@ -1,0 +1,94 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-028",
+  "summary": "Add typed per-entry exclusion sidecar for registry projections",
+  "workstream": "application",
+  "classification": {
+    "kind": "FEATURE",
+    "priority": "P1",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-028/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellmanifest_registry/cli.py",
+    "src/wellmanifest_registry/emitter.py",
+    "src/wellmanifest_registry/exclusions.py",
+    "tests/test_exclusions.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "targetBranch": "main",
+    "acceptedBaseSha": "e0c564aebbc234f667e35fa20bfbbfa04e485cbc",
+    "outcome": "Optional typed, secret-free *.exclusions.json sidecar explains every excluded candidate per projection with closed reason codes and fail-closed drift verification.",
+    "nonGoals": [
+      "No change to evaluator.py, closed registry-sidecar.schema.json, dsl-manifest.json, or existing examples/generated outputs.",
+      "No execution authority granted by exclusions sidecars."
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 25,
+    "budgets": {
+      "maxImplementationFiles": 4,
+      "maxAffectedComponents": 1,
+      "maxPublicInterfaceChanges": 1,
+      "maxRuntimeDependencies": 0
+    },
+    "runtimeDependencies": [],
+    "architecture": {
+      "status": "accepted",
+      "decision": "Keep exclusion sidecar generation in a disjoint module (exclusions.py) reusing evaluator.eval_expr and parser.extract_named_args, wired into emitter.py and cli.py via opt-in --exclusions / --exclusions-dir flags.",
+      "components": [
+        {
+          "name": "exclusion-sidecar",
+          "paths": [
+            "src/wellmanifest_registry/exclusions.py",
+            "src/wellmanifest_registry/emitter.py",
+            "src/wellmanifest_registry/cli.py",
+            "tests/test_exclusions.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [
+        "Optional --exclusions and --exclusions-dir flags on build/check and --exclusions on explain."
+      ],
+      "dataChanges": [],
+      "rollback": "Remove exclusions.py and the opt-in flags; default projection and .meta.json outputs remain unchanged.",
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      }
+    },
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "python3 -m unittest discover -s tests -p 'test_*.py'"
+        ],
+        "evidence": "All existing tests and new exclusion sidecar tests pass."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "python3 -m unittest tests/test_exclusions.py"
+        ],
+        "evidence": "Write, secret, symlink, require-failed, and unmatched entries emit closed typed reasonCodes with zero secret leakage."
+      },
+      {
+        "criterion": "AC-03",
+        "commands": [
+          "python3 -m unittest tests/test_exclusions.py"
+        ],
+        "evidence": "Tampered sidecar, unknown reasonCode, extra key, bad count, mismatched projection/spec digest, and grantsExecutionAuthority=true all fail closed."
+      }
+    ]
+  }
+}
