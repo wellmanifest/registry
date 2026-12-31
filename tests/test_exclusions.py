@@ -19,7 +19,7 @@ from wellmanifest_registry.exclusions import (  # noqa: E402
     EXCLUSION_SIDECAR_SCHEMA,
     verify_exclusion_sidecar,
 )
-from wellmanifest_registry.parser import RegistryError  # noqa: E402
+from wellmanifest_registry.parser import RegistryError, has_secret_literal  # noqa: E402
 
 
 def _write_com_fixture(root: Path) -> Path:
@@ -171,6 +171,73 @@ class ExclusionSidecarTest(unittest.TestCase):
                 )["excludedCount"]
                 == 5
             )
+
+    def test_inline_secret_assignments_rejected_and_opaque_refs_allowed(self):
+        canary = "CANARY_SK_LIVE_DO_NOT_LEAK_1234567890"
+        for text in [
+            f"api_key={canary}",
+            f'api_key = "{canary}"',
+            "apikey: 12345678",
+            "access_token=tok_example_987654",
+            "client_secret=cs_example_987654",
+            "bearer_token=bt_example_987654",
+            "private_key=pk_example_987654",
+            "password=hunter2",
+            "passwd=secret1",
+            "secret=mysecretval",
+        ]:
+            with self.subTest(rejected=text):
+                self.assertTrue(has_secret_literal(text))
+
+        for text in [
+            "api_key=env:MY_API_KEY",
+            'api_key = "vault:kv/data/app"',
+            "access_token=ref:service-token",
+            "secret=lockerless:item-1",
+            "password=urn:secrets:prod/db",
+            "api_key={api_key}",
+            "api_key=<YOUR_API_KEY>",
+            "api_key=$MY_API_KEY",
+            "api_key=${MY_API_KEY}",
+            'api_key=""',
+            "secret=null",
+            "password=none",
+            "api_key=true",
+            "api_key=false",
+        ]:
+            with self.subTest(allowed=text):
+                self.assertFalse(has_secret_literal(text))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "ops.json").write_text(
+                json.dumps(
+                    {
+                        "operations": [
+                            {"id": "clean-op", "uri": "proc://com/clean/v1", "effects": ["read"], "desc": "api_key=env:MY_KEY"},
+                            {"id": "inline-op", "uri": "proc://com/inline/v1", "effects": ["read"], "desc": f"api_key={canary}"},
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            spec = root / "inline.registry.policy"
+            spec.write_text(
+                'DOCUMENT INLINE_SEC\nVERSION 1\nMODE STRICT\n'
+                'SOURCE OPS\n  KIND = "poa-process"\n  ADAPTER = "poa-descriptor@v1"\n  ROOTS = ["ops.json"]\nEND\n'
+                'PROJECTION COM_MENU\n  SCHEMA = "wellmanifest.poa/registry/v1"\n  OUTPUT = "generated/com-menu.json"\nEND\n'
+                'RULE R-READ\nWHEN ENTRY.EFFECTS SUBSET ["read"]\nDO INCLUDE TARGET = COM_MENU\n',
+                encoding="utf-8",
+            )
+            run_registry_pipeline(spec, root=root, write=True, check=False, emit_exclusions=True)
+            sidecar_path = root / "generated/com-menu.exclusions.json"
+            raw = sidecar_path.read_text(encoding="utf-8")
+            self.assertNotIn(canary, raw)
+            data = json.loads(raw)
+            self.assertEqual(1, data["admittedCount"])
+            self.assertEqual(1, data["excludedCount"])
+            self.assertEqual("inline-op", data["excluded"][0]["id"])
+            self.assertIn("SECRET_LITERAL_FORBIDDEN", data["excluded"][0]["reasonCodes"])
 
 
 if __name__ == "__main__":

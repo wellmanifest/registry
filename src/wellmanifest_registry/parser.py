@@ -26,6 +26,9 @@ SECRET_LITERAL_PATTERNS = (
     re.compile(r"\bgho_[A-Za-z0-9]{20,}\b"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
     re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
+    re.compile(
+        r"""(?i)\b(?:password|passwd|secret|api[_-]?key|access[_-]?token|client[_-]?secret|bearer[_-]?token|private[_-]?key)\b["']?\s*[:=]\s*["']?(?!\s*(?:vault:|ref:|env:|lockerless:|urn:secrets:|\$|\{|<|true\b|false\b|null\b|none\b))[A-Za-z0-9_./+=-]{6,}"""
+    ),
 )
 
 
